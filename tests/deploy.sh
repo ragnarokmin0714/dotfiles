@@ -141,6 +141,34 @@ check "...and backed up first" bash -c "ls '$S'/var/backups/dotfiles/*/etc/profi
 check "another tool's skill is left alone" test -f "$C/skills/from-a-plugin/SKILL.md"
 check "a dotfiles file dropped from the repo is removed" test ! -e "$C/agents/retired.md"
 
+# Game development: Rust told to link through mold inside a cargo config the user also
+# edits -- their settings must survive, and a table of their own for the same target must
+# win (TOML refuses the table twice: cargo would stop working altogether).
+echo ""
+echo "== gamedev: Rust links through mold =="
+GD="$TMP/gamedev"
+seed "$GD"
+CARGO_CFG="$GD/home/tester/.cargo/config.toml"
+TABLE="[target.$(uname -m)-unknown-linux-gnu]"
+out=$(deploy "$GD" gamedev)
+check "gamedev deploys" grep -q 'Done: gamedev' <<< "$out"
+check "the cargo config links through mold" grep -q 'link-arg=-fuse-ld=mold' "$CARGO_CFG"
+check "...for this machine's own target" grep -qxF "$TABLE" "$CARGO_CFG"
+printf '[build]\njobs = 4\n' >> "$CARGO_CFG"
+out=$(deploy "$GD" gamedev)
+check "the user's own cargo settings survive a redeploy" grep -qx 'jobs = 4' "$CARGO_CFG"
+check "...and the mold table is there once" test "$(grep -cxF "$TABLE" "$CARGO_CFG")" = 1
+out=$(deploy "$GD" gamedev)
+check "a second gamedev run changes nothing" test "$(changes "$out")" = 0
+GO="$TMP/gamedev-own"
+seed "$GO"
+mkdir -p "$GO/home/tester/.cargo"
+printf '%s\nlinker = "gcc"\n' "$TABLE" > "$GO/home/tester/.cargo/config.toml"
+before=$(md5sum < "$GO/home/tester/.cargo/config.toml")
+out=$(deploy "$GO" gamedev)
+check "a target table of the user's own is not doubled" test "$(md5sum < "$GO/home/tester/.cargo/config.toml")" = "$before"
+check "...and they are told how to add mold themselves" grep -q 'already has its own' <<< "$out"
+
 # --- 4. Refusals ----------------------------------------------------------------------------
 echo ""
 echo "== refusals =="

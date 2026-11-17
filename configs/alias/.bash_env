@@ -146,6 +146,9 @@ PKG_NAME_MAP+=(
     [apt:firewalld]=""
     [dnf:xvfb]=xorg-x11-server-Xvfb
     [dnf:xauth]=xorg-x11-xauth
+    [dnf:blender]=""        # not in RHEL's repositories (third party only)
+    [dnf:ffmpeg]=""         # likewise (RPM Fusion)
+    [dnf:mold]=""           # likewise
 )
 
 # @const SYS_TOOLKIT
