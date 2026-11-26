@@ -1,0 +1,57 @@
+---
+description: Run financer's market-stress check (scripts/risk.py) now, relay its lights verbatim, add live context for the time of day (pre-market, intraday or after the close), and save the briefing under ~/financer/data/risk/
+---
+Run the Taiwan market-stress check for Roger and brief him on it. No subagent: you run the scripts and fetch the live quotes yourself. Reply in Traditional Chinese (Taiwan usage).
+
+## Which briefing
+
+$ARGUMENTS picks the session; with none, go by Taipei time now:
+
+| Argument | Default when | Label |
+| --- | --- | --- |
+| `盤前` / `premarket` | before 09:00 | 盤前 |
+| `盤中` / `intraday` | 09:00–13:30 | 盤中 |
+| `盤後` / `close` | after 13:30, and on non-trading days | 盤後 |
+
+`--date YYYYMMDD` runs `python3 -I scripts/risk.py --date YYYYMMDD` for a past day instead: relay that report, no live context, no saved briefing.
+
+## Steps
+
+1. **Refresh the report.** In `~/financer`, run `bash ops/job.sh risk` (it takes the same lock as the timers, so it never overlaps the 15:40 / 21:30 runs) and read the new line at the end of `data/logs/cron.log`.
+   - `exit=0`: fine. `exit=3`: some sources were missing, and the report says which; carry on.
+   - `skipped: previous run still going`: a timer run is in progress; wait for it to finish (watch the lock, do not sleep-poll blindly), then use its report.
+   - `failed`: show the logged error and stop.
+   - Read `data/risk/<資料日>.md`. Say which trading day the data is for: before ~15:00 the institutional figures are still yesterday's, and margin and the maintenance ratio only arrive after ~21:00 (the 21:30 run fills them in).
+2. **Live context for the session.**
+   - **盤前**:
+     - Read `data/overnight/<today>.md`, the 07:40 run; if it is missing, run `bash ops/job.sh overnight` first.
+     - Add the TX night session: POST `https://mis.taifex.com.tw/futures/api/getQuoteList` with `{"MarketType":"1","SymbolType":"F","KindID":"1","CID":"TXF","ExpireMonth":"","RowSize":"全部","PageNo":"","SortColumn":"","AscDesc":"A"}`, and take the nearest month's `CLastPrice` / `CRefPrice` / `CHighPrice` / `CLowPrice`.
+     - Add US index futures and VIX (`ES=F`, `NQ=F`, `^VIX`) and `TWD=X` from the Yahoo chart API. Write a small one-off script in your scratchpad: `query1.finance.yahoo.com/v8/finance/chart/<sym>?range=1d&interval=5m`, `meta.regularMarketPrice` vs `chartPreviousClose`.
+     - After 08:30, add the TWSE trial-match prices for the holdings when MIS shows them; if it does not, skip them rather than wait.
+     - Mention US market holidays and half days that leave Taiwan without a fresh US close.
+   - **盤中**:
+     - TAIEX and holdings from `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw|tse_0050.tw|…&json=1&delay=0`.
+     - Turnover so far from `https://mis.twse.com.tw/stock/data/mis_ohlc_TSE.txt`, where `staticObj.tz` is in 元.
+     - The TX day session uses the TAIFEX call above with `MarketType "0"`.
+     - Add the US futures and TWD as above.
+   - **盤後**: today's close and change. Then say which parts of today's report are already in and which wait for the 15:40 / 21:30 runs. After 15:00, add the TX night session.
+3. **Sanity checks.**
+   - If the VIX close moved more than 40% from the previous day, open TAIFEX's intraday file (`https://www.taifex.com.tw/cht/7/getVixData?filesname=YYYYMMDD`, cp950) and say when the jump happened before trusting it.
+   - Any figure that cannot be fetched is 「資料未提供」. Never fill it from memory.
+4. **Write the briefing.**
+   - Lead with the lights table and 組合判讀, copied verbatim from the report.
+   - Then what changed since the previous trading day: lights that switched, foreign flows, 投信, margin. For the maintenance ratio, lower is worse; say which way it moved in those words.
+   - Then the live context table, with each figure's source and time.
+   - Then what to watch next, including when forced selling from recent margin calls would land: a call below 130% leaves two business days to top up, and selling starts around the third trading day. Present that timing as approximate.
+   - If `ref/holdings.md` lists holdings, add one short mechanical note on how the session's moves reach them (for example, 00631L moves about 2× the 0050 move each day). If it records undecided items, remind him of them in one line.
+5. **Save it** to `~/financer/data/risk/<YYYY-MM-DD>-<label>.md`, using today's Taipei date.
+   - Put a line with the generation time under the title.
+   - A rerun of the same label on the same day overwrites the file.
+   - Never write `<YYYY-MM-DD>.md`: that file is risk.py's own report.
+6. **Reply** with the briefing and the saved path.
+
+## Rules
+
+- This is data and frameworks, never buy/sell instructions, target prices or entry/exit levels. End with 「以上是資料整理，不是買賣建議。」
+- Cite the source and time of every live figure (證交所 / 期交所 / Yahoo, HH:MM).
+- Do not commit anything in `~/financer`.
