@@ -1,0 +1,13 @@
+# /etc/systemd/system/dotfiles-ntp-sync.timer -- deployed by dotfiles (modules/maint);
+# edits are overwritten. Counted on the monotonic clock, which a paused VM stops too:
+# the first check comes at most 10 minutes after a resume, even with the wall clock
+# hours behind.
+[Unit]
+Description=dotfiles clock check, after boot and every 10 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target

@@ -4,7 +4,7 @@
 # =============================================================================
 # Each check runs in a CLEAN bash (env -i, no rc files) that sources the entry point
 # the way one of its three consumers does:
-#   - strict mode (set -euo pipefail), as lib/core.sh and the cron scripts do -- a
+#   - strict mode (set -euo pipefail), as lib/core.sh and the maintenance scripts do -- a
 #     module whose last line returns non-zero kills such a caller silently;
 #   - with no terminal, which is what cron and pipes look like: confirm must say no,
 #     menus must cancel, nothing may wait for input;
@@ -39,6 +39,8 @@ echo "== loading =="
 run "sources under set -euo pipefail" - 'true'
 run "sources twice (re-source from rs)" - 'source "'"$ENTRY"'"'
 run "every module present" - '(( ${#ALIAS_MODULES[@]} >= 10 ))'
+# scp, rsync and `ssh host cmd` read a non-interactive shell's output as their protocol
+run "sourcing outside an interactive shell prints nothing" - '[[ -z "$(source "'"$ENTRY"'" 2>&1)" ]]'
 
 echo ""
 echo "== platform globals =="
@@ -79,16 +81,35 @@ run "gds without indices fails with usage" - 'cd "'"$ROOT"'"; ! git_drop_stashes
 
 echo ""
 echo "== commands =="
-run "every public command has its alias" - 'for a in pi pe prm toolkit sup sps os-upgrade cud chc dut ds dg gfm gpcb gswp gcr gds gcmb grd gfl amend rs fp fm ngs nvm-i nvm-up devtest headless win-clippy; do alias "$a" >/dev/null; done'
-run "-h prints usage and succeeds" - 'for f in sys_update sys_patch_status os_upgrade clean_up_disk clean_home_caches sys_toolkit pkg_install run_project stop_dev tz git_clean_merged git_drop_stashes sys_devtest run_headless win_clippy; do $f -h | grep -q usage; done'
+run "every public command has its alias" - 'for a in pi pe prm toolkit sup sps sys-alerts clock-skew os-upgrade cud chc dut ds dg gfm gpcb gswp gcr gds gcmb grd gfl amend rs fp fm ngs nvm-i nvm-up devtest headless win-clippy; do alias "$a" >/dev/null; done'
+run "-h prints usage and succeeds" - 'for f in sys_update sys_patch_status sys_alerts clock_skew os_upgrade clean_up_disk clean_home_caches sys_toolkit pkg_install run_project stop_dev tz git_clean_merged git_drop_stashes sys_devtest run_headless win_clippy; do $f -h | grep -q usage; done'
 run "unknown options are refused" - '! sys_update --bogus 2>/dev/null && ! sys_patch_status --bogus 2>/dev/null && ! clean_up_disk --bogus 2>/dev/null && ! os_upgrade --bogus 2>/dev/null'
 run "sys_update -n prints, runs nothing" - 'sys_update -n | grep -q "upgrade"'
 # A kernel security fix is a new package (linux-image-<next ABI>): plain upgrade keeps it back
 run "apt upgrade installs new packages, removes none" "OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04" \
     'out=$(sys_update -n); grep -q "apt-get upgrade --with-new-pkgs" <<< "$out" && ! grep -q full-upgrade <<< "$out"'
-# What is left unpatched matters most when the upgrade failed, and cron must still see the failure
+# What is left unpatched matters most when the upgrade failed, and the timer must still see the failure
 run "sys_maintain reports patch status even after a failed update" - \
     'sys_update() { return 3; }; sys_patch_status() { echo reported; }; rc=0; out=$(sys_maintain -y) || rc=$?; (( rc == 3 )) && grep -q reported <<< "$out"'
+# A VM resumed from a pause keeps "NTP synchronized" with its clock hours behind: only an
+# outside reference shows it, and an empty answer must never read as a skew (date -d "" is
+# midnight today).
+run "clock_skew reads hours off from the Date header" - \
+    'curl() { printf "HTTP/1.1 204 No Content\r\nDate: %s\r\n\r\n" "$(date -u -d "-2 hours" "+%a, %d %b %Y %H:%M:%S GMT")"; }
+     s=$(clock_skew); (( s >= 7195 && s <= 7205 ))'
+run "clock_skew fails when no Date header comes back" - 'curl() { return 7; }; ! clock_skew 2>/dev/null'
+# Nobody reads the daily log, so what needs a person is shown at every new shell: once per
+# finding, nothing when all is well (or every terminal would cry wolf).
+QUIET='d=$(mktemp -d); DOTFILES_RUN_DIR=$d SYSTEMD_UNIT_DIR=$d PKG_MGR=dnf DISK_ALERT_PCT=101; systemctl() { :; }'
+run "sys_alerts is silent when nothing waits" - "$QUIET"'; [[ -z "$(sys_alerts 2>&1)" ]]'
+run "sys_alerts names a reboot the daily run found (dnf)" - "$QUIET"'; touch "$d/reboot-required"; out=$(sys_alerts); grep -q "Reboot pending" <<< "$out"'
+run "sys_alerts names a nearly full filesystem" - "$QUIET"'; DISK_ALERT_PCT=0; out=$(sys_alerts); grep -q "% full" <<< "$out"'
+run "sys_alerts names a failed unit and points at its log" - "$QUIET"'; _systemd_booted() { :; }
+     systemctl() { [[ $1 == list-units ]] && echo "dotfiles-ntp-sync.service loaded failed failed x"; return 0; }
+     out=$(sys_alerts); grep -q "dotfiles-ntp-sync.service failed .*/ntp-sync.log" <<< "$out"'
+run "sys_alerts names a timer that is not running" - "$QUIET"'; _systemd_booted() { :; }; touch "$d/dotfiles-sys-maint.timer"
+     systemctl() { [[ $1 == is-active ]] && echo inactive; return 0; }
+     out=$(sys_alerts); grep -q "dotfiles-sys-maint.timer is not running" <<< "$out"'
 run "clean_home_caches -n deletes nothing" - 'clean_home_caches -n >/dev/null'
 run "log helpers write the DOTFILES_LOG_FILE sink" - 'f=$(mktemp); DOTFILES_LOG_FILE=$f log_ok probe >/dev/null; grep -q "\[OK\] probe" "$f"; rm -f "$f"'
 run "prompt hook is added once and keeps PROMPT_COMMAND" - 'PROMPT_COMMAND=title; prompt_enable; prompt_enable; [[ $PROMPT_COMMAND == "build_ps1;title" ]]'

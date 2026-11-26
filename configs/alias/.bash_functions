@@ -123,7 +123,7 @@ _ntp_service() {
 
 # @name ntp_sync
 # @description Re-sync the clock by restarting whichever NTP daemon is active, then
-#              show its tracking state. Non-interactive: safe from cron (ntp-sync.sh).
+#              show its tracking state. Non-interactive: safe unattended (ntp-sync.sh).
 # @example ntp-sync
 ntp_sync() {
     local svc
@@ -163,6 +163,39 @@ ntp_fix() {
     timedatectl status
 }
 alias ntp-fix='ntp_fix'
+
+# @name clock_skew
+# @description Seconds between the local clock and a web server's (CLOCK_CHECK_URL), read
+#              from its HTTP Date header; positive when the local clock is ahead. A check
+#              independent of the NTP daemon: after a VM is paused and resumed, timedatectl
+#              can still say "synchronized" with the clock hours behind. Resolution is a
+#              second plus the round trip -- it catches jumps, not drift.
+# @param $1  string  Optional URL (default CLOCK_CHECK_URL)
+# @returns 0 with the seconds on stdout; 1 when no Date header came back (offline?)
+# @example clock-skew
+# @example clock-skew http://example.com/
+clock_skew() {
+    local url="" usage="usage: clock_skew [url]"
+    while (( $# )); do
+        case "$1" in
+            -h | --help) echo "$usage"; return 0 ;;
+            -*) log_err "Unknown option: $1 -- ${usage}"; return 1 ;;
+            *)  url="$1" ;;
+        esac
+        shift
+    done
+    url="${url:-$CLOCK_CHECK_URL}"
+    local header ref
+    header=$(curl -sI --max-time 10 "$url" 2>/dev/null | tr -d '\r' |
+        awk 'tolower($1) == "date:" { sub(/^[^:]*: */, ""); print; exit }')
+    # date -d "" is midnight today, not an error: an empty header must stop here.
+    if [[ -z "$header" ]] || ! ref=$(date -d "$header" +%s 2>/dev/null); then
+        log_err "No Date header from ${url} -- offline?"
+        return 1
+    fi
+    echo $(( $(date +%s) - ref ))
+}
+alias clock-skew='clock_skew'
 
 # @name tz
 # @description Show or set the timezone. An exact zone is set at once; a partial one
@@ -505,7 +538,7 @@ alias sps='sys_patch_status'
 # @description sys_update, then clean_up_disk (.bash_disk), with the same flags, then
 #              sys_patch_status -- even after a failure, since what is left unpatched
 #              matters most then. Exit status is the update's and cleanup's.
-#              /usr/local/sbin/sys-maint.sh runs `sys_maintain -y` from cron daily.
+#              /usr/local/sbin/sys-maint.sh runs `sys_maintain -y` from a daily timer.
 # @param -y | --yes      flag  Fully non-interactive
 # @param -n | --dry-run  flag  Show what would run, change nothing
 # @example sys-maint -n
@@ -515,6 +548,68 @@ sys_maintain() {
     sys_patch_status "$@"
     return "$rc"
 }
+
+# @name _systemd_booted
+# @description Internal: succeed when systemd runs this host. In a container systemctl
+#              exists but only complains.
+_systemd_booted() { [[ -d /run/systemd/system ]]; }
+
+# @name sys_alerts
+# @description One line for each thing on this host that waits on a person: a reboot
+#              due, a dotfiles maintenance unit whose last run failed or whose timer is
+#              not running, a local filesystem at DISK_ALERT_PCT or fuller. Silent when
+#              there is none. Interactive shells run it at startup -- the daily run's log
+#              is read by nobody -- so it stays quick: no network, no root, no package
+#              manager. dnf's reboot check takes seconds, so there the finding the daily
+#              run left in DOTFILES_RUN_DIR stands in for it.
+# @returns 0 whatever it finds; 1 bad option
+# @example sys-alerts
+sys_alerts() {
+    local usage="usage: sys_alerts"
+    case "${1:-}" in
+        "") ;;
+        -h | --help) echo "$usage"; return 0 ;;
+        *) log_err "Unknown option: $1 -- ${usage}"; return 1 ;;
+    esac
+
+    # apt's own flag is as cheap, and also sees what unattended-upgrades installed since.
+    if [[ -e "$DOTFILES_RUN_DIR/reboot-required" ]] || { [[ $PKG_MGR == apt ]] && _osu_reboot_pending; }; then
+        local pkgs=""
+        if [[ -r /var/run/reboot-required.pkgs ]]; then
+            pkgs=" ($(sort -u /var/run/reboot-required.pkgs | paste -sd ' '))"
+        fi
+        log_warn "Reboot pending -- installed updates are not running yet${pkgs}"
+    fi
+
+    if _systemd_booted; then
+        local unit name f i
+        while read -r unit _; do
+            name="${unit%.service}"
+            log_warn "${unit} failed on its last run -- see ${DOTFILES_LOG_DIR}/${name#dotfiles-}.log"
+        done < <(systemctl list-units --failed --plain --no-legend 'dotfiles-*.service' 2>/dev/null)
+        local -a timers=() state=()
+        for f in "$SYSTEMD_UNIT_DIR"/dotfiles-*.timer; do
+            if [[ -f "$f" ]]; then timers+=("${f##*/}"); fi
+        done
+        if (( ${#timers[@]} )); then
+            mapfile -t state < <(systemctl is-active "${timers[@]}" 2>/dev/null)
+            for i in "${!timers[@]}"; do
+                if [[ "${state[i]:-}" != active ]]; then
+                    log_warn "${timers[i]} is not running, so nothing starts it -- re-enable: dotfiles maint"
+                fi
+            done
+        fi
+    fi
+
+    # -l: a hung network mount must not hang every new shell.
+    local pct avail mount
+    while read -r pct avail mount; do
+        if (( pct >= DISK_ALERT_PCT )); then log_warn "${mount} is ${pct}% full (${avail} free)"; fi
+    done < <(df -lhP -x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs 2>/dev/null |
+        awk 'NR > 1 { sub(/%/, "", $5); print $5, $4, $6 }')
+    return 0
+}
+alias sys-alerts='sys_alerts'
 alias sys-maint='sys_maintain'
 
 # =========================

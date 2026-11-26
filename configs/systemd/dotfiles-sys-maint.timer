@@ -1,0 +1,14 @@
+# /etc/systemd/system/dotfiles-sys-maint.timer -- deployed by dotfiles (modules/maint);
+# edits are overwritten. A timer, not cron: cron drops a run that falls while the
+# machine sleeps (or a VM is paused), a timer runs it on resume -- or, with Persistent,
+# at the next boot when the machine was off.
+[Unit]
+Description=dotfiles maintenance, daily at 08:45 and after boot
+
+[Timer]
+OnCalendar=*-*-* 08:45
+Persistent=true
+OnBootSec=2min
+
+[Install]
+WantedBy=timers.target

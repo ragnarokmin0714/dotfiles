@@ -4,7 +4,7 @@
 # @description
 #   Three consumers source this one file:
 #     - interactive bash, through the dotfiles hook in the system bashrc (SYS_BASHRC);
-#     - root's maintenance scripts in /usr/local/sbin, under cron;
+#     - root's maintenance scripts in /usr/local/sbin, under systemd timers;
 #     - the deploy framework (lib/core.sh), from the repo copy.
 #   It resolves its own directory, so the repo copy and the deployed copy
 #   (/etc/profile.d/.alias) behave the same.
@@ -33,7 +33,7 @@ for _alias_module in "${ALIAS_MODULES[@]}"; do
 done
 unset _alias_module
 
-if [[ $- == *i* ]]; then prompt_enable; fi
+if [[ $- == *i* ]]; then prompt_enable; sys_alerts; fi
 
 # Option letters across these modules: a letter keeps one meaning everywhere, so habits
 # carry over between commands. Check this list before adding an option.

@@ -71,7 +71,7 @@ a rule, tests/lint.sh does -- run `bash tests/run.sh` before every commit.
 
 ## P1 — One library, two consumers; reuse it, never re-implement it
 - `configs/alias/` is the runtime library: deployed to /etc/profile.d/.alias for
-  every interactive bash and sourced by the cron scripts. Everything reusable
+  every interactive bash and sourced by the maintenance scripts. Everything reusable
   lives here -- platform globals (.bash_env), menus and prompts (.bash_ui),
   packages (.bash_pkg) -- one domain per `.bash_<area>` module.
 - The deploy tool (`install.sh`, `lib/core.sh`, `lib/deploy.sh`,

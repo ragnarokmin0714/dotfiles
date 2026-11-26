@@ -1,0 +1,12 @@
+# /etc/systemd/system/dotfiles-ntp-sync.service -- deployed by dotfiles (modules/maint);
+# edits are overwritten. Started by dotfiles-ntp-sync.timer.
+[Unit]
+Description=dotfiles clock check: re-sync when unsynchronized or far off
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ntp-sync.sh
+StandardOutput=append:/var/log/dotfiles/ntp-sync.log
+StandardError=inherit

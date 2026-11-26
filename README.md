@@ -6,7 +6,7 @@ databases, Docker, Node, network, HTTPS — module by module.
 
 ```
 configs/alias/  ── the runtime library ──►  /etc/profile.d/.alias  (every interactive bash,
-      ▲                                                             cron scripts too)
+      ▲                                                             maintenance scripts too)
       │ sourced from the repo
 install.sh ─► lib/core.sh + lib/deploy.sh ─► modules/<name>/main.sh ─► the host
 ```
@@ -65,7 +65,7 @@ install.sh [options] [module...]     no module: pick from a menu
 |---|---|---|
 | `packages` | build tools, certificates, archivers, and the CLI toolkit (`SYS_TOOLKIT`: git, curl, jq, htop, lnav); EPEL + CRB on the RHEL family | ✔ |
 | `shell` | the library → `/etc/profile.d/.alias`; a managed hook block in the system bashrc; git defaults in `/etc/gitconfig` | ✔ |
-| `maint` | `/usr/local/sbin/{sys-maint,ntp-sync}.sh`, `/etc/cron.d/dotfiles-maint`, `/etc/logrotate.d/dotfiles`, logs in `/var/log/dotfiles` | ✔ |
+| `maint` | `/usr/local/sbin/{sys-maint,ntp-sync}.sh` on systemd timers (`dotfiles-sys-maint` daily 08:45 + after boot, `dotfiles-ntp-sync` every 10 min; missed runs catch up on resume), `/etc/logrotate.d/dotfiles`, logs in `/var/log/dotfiles` (group `adm`) | ✔ |
 | `claude` | Claude Code config → `~/.claude` of the deploy user (only what dotfiles put there is ever removed) | ✔ |
 | `docker` | Docker CE + compose/buildx from Docker's repo, **rootless**: the system daemon stays off and the deploy user runs their own (never group `docker`, which is root-equivalent) | ✔ |
 | `node` | nvm + Node (LTS) + pnpm for the deploy user | ✔ |
@@ -87,7 +87,7 @@ ask first (`-y` answers yes), and `-n` previews. `<command> -h` prints usage.
 |---|---|
 | `.bash_env` | platform globals (`OS_FAMILY`, `PKG_MGR`, `SUDO`, paths, `GIT_*`, `SYS_TOOLKIT`), `log_ok/err/warn/info/step/head/banner`, `path_add` |
 | `.bash_ui` | `radioselect`, `multiselect`, `confirm`, `ask`, `ui_tty` — every question goes through these |
-| `.bash_functions` | `dotfiles`, `sys_update` (`sup`), `sys_maintain` (`sys-maint`), `os_upgrade` (`os-upgrade`), `ntp-sync/-status/-fix`, `tz`, `find_path` (`fp`), `free_mem` (`fm`), `run_project` (`run-prj`), `stop_dev`, `rs`, `lh*`, `svc-*` |
+| `.bash_functions` | `dotfiles`, `sys_update` (`sup`), `sys_maintain` (`sys-maint`), `os_upgrade` (`os-upgrade`), `ntp-sync/-status/-fix`, `clock-skew`, `sys-alerts` (run by every interactive shell), `tz`, `find_path` (`fp`), `free_mem` (`fm`), `run_project` (`run-prj`), `stop_dev`, `rs`, `lh*`, `svc-*` |
 | `.bash_pkg` | `pkg_installed` (`pi`), `pkg_ensure` (`pe`), `pkg_remove` (`prm`), `pkg_install`, `pkg_enable_epel`, `sys_toolkit` (`toolkit`), `pkg_unused` (`pun`), `ensure_shfmt` |
 | `.bash_disk` | `disk_status` (`ds`), `disk_usage_top` (`dut`), `clean_up_disk` (`cud`), `clean_home_caches` (`chc`), `disk_grow` (`dg`) |
 | `.bash_git` | `gfm`, `gswp`, `gcr`, `gpcb`, `gcmb`, `gds`, `grd`, `gfl`, `amend`, `gpm`, `safe-push` |
@@ -116,7 +116,7 @@ lib/deploy.sh               df_install, df_install_dir, df_block, df_render, val
 modules/<name>/main.sh      one module each; header: @desc, @order, @manual
 configs/alias/              the runtime library        -> /etc/profile.d/.alias
 configs/sbin/               maintenance scripts         -> /usr/local/sbin
-configs/cron.d/             schedule                    -> /etc/cron.d
+configs/systemd/            maintenance timers          -> /etc/systemd/system
 configs/logrotate.d/        log rotation                -> /etc/logrotate.d
 configs/sudoers.d/          sudoers template            -> /etc/sudoers.d
 configs/gitconfig           git defaults                -> /etc/gitconfig (managed block)

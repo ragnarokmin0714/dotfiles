@@ -6,7 +6,7 @@
 # already has (a distro bashrc carrying the old alias loader, an /etc/gitconfig), then
 # checks the result on disk. What it guards, and why:
 #   - files land where and how the rest of the system expects (modes 0644/0750/0440,
-#     a cron name cron will read, configs logrotate and visudo accept);
+#     timers that catch up missed runs, configs systemd, logrotate and visudo accept);
 #   - a second run changes nothing -- deploys are re-run all the time;
 #   - shared files keep everything that is not ours (bashrc, gitconfig, ~/.claude);
 #   - host-owned files survive (.bash_local) and dropped files are removed;
@@ -53,6 +53,10 @@ seed() {
 echo "== first deploy: shell maint sudo claude =="
 S="$TMP/host"
 seed "$S"
+# A host deployed before the timers: the old cron schedule, and a unit of someone else's
+mkdir -p "$S/etc/cron.d" "$S/etc/systemd/system"
+printf '45 8 * * * root /usr/local/sbin/sys-maint.sh\n' > "$S/etc/cron.d/dotfiles-maint"
+printf '[Unit]\nDescription=not ours\n' > "$S/etc/systemd/system/other-app.service"
 out=$(deploy "$S" shell maint sudo claude)
 check "install.sh exits 0" grep -q 'Done: shell maint sudo claude' <<< "$out"
 [[ "$(grep -c '' <<< "$out")" -gt 0 ]] || bad "no output"
@@ -73,8 +77,13 @@ check "gitconfig: defaults added" test "$(git config -f "$S/etc/gitconfig" init.
 
 check "sbin scripts 0750" test "$(mode "$S/usr/local/sbin/sys-maint.sh")" = 750
 check "logrotate config 0644" test "$(mode "$S/etc/logrotate.d/dotfiles")" = 644
-check "cron file 0644, no dot in its name" bash -c "test \"\$(stat -c %a '$S/etc/cron.d/dotfiles-maint')\" = 644"
-check "cron file ends with a newline" test -z "$(tail -c1 "$S/etc/cron.d/dotfiles-maint")"
+U="$S/etc/systemd/system"
+check "timers and services 0644" bash -c "for f in '$U'/dotfiles-{sys-maint,ntp-sync}.{service,timer}; do test \"\$(stat -c %a \"\$f\")\" = 644 || exit 1; done"
+# The reason for timers: cron silently drops a run that falls while the host sleeps
+check "the daily run catches up on runs missed while asleep or off" grep -qx 'Persistent=true' "$U/dotfiles-sys-maint.timer"
+check "the old cron schedule is removed, so nothing runs twice" test ! -e "$S/etc/cron.d/dotfiles-maint"
+check "...and backed up first" bash -c "ls '$S'/var/backups/dotfiles/*/etc/cron.d/dotfiles-maint"
+check "another unit in the shared unit directory is left alone" test -f "$U/other-app.service"
 check "log directory created" test -d "$S/var/log/dotfiles"
 if command -v logrotate >/dev/null; then
     check "logrotate accepts the deployed config" logrotate -d -s "$TMP/lr.state" "$S/etc/logrotate.d/dotfiles"
@@ -126,7 +135,7 @@ out=$(deploy "$S" maint)
 check "another tool's cron file is left alone" grep -q backup.sh "$S/etc/cron.d/other-app"
 check "the same script scheduled elsewhere is named" grep -q 'also scheduled in: /etc/crontab' <<< "$out"
 check "...and that crontab is not edited" grep -q sys-maint.sh "$S/etc/crontab"
-check "a redeploy keeps exactly one dotfiles-maint" test "$(find "$S/etc/cron.d" -name "dotfiles*" | wc -l)" = 1
+check "a redeploy brings no dotfiles cron file back" test -z "$(find "$S/etc/cron.d" -name "dotfiles*")"
 
 echo ""
 echo "== host-owned and dropped files =="
@@ -151,15 +160,20 @@ before=$(md5sum "$B/etc/bash.bashrc" "$B/etc/bashrc")
 if deploy "$B" shell >/dev/null; then bad "a begin marker without an end marker stops the deploy"; else ok "a begin marker without an end marker stops the deploy"; fi
 check "...and leaves the file as it was" test "$(md5sum "$B/etc/bash.bashrc" "$B/etc/bashrc")" = "$before"
 
-# A copy of the repo with a cron file cron would silently skip (a dot in its name)
+# A copy of the repo whose timer misspells Persistent=: systemd would only warn, ignore
+# the key, and quietly stop catching up missed runs
 R="$TMP/repo"
 mkdir -p "$R" && (cd "$ROOT" && tar --exclude=.git -cf - .) | (cd "$R" && tar -xf -)
-echo '* * * * * root true' > "$R/configs/cron.d/bad.name"
+sed -i 's/^Persistent=/Persistant=/' "$R/configs/systemd/dotfiles-sys-maint.timer"
 V="$TMP/validate"
 seed "$V"
 bash "$R/install.sh" --root "$V" -y shell >/dev/null 2>&1
-if bash "$R/install.sh" --root "$V" -y maint >/dev/null 2>&1; then bad "a cron file failing validation stops the deploy"; else ok "a cron file failing validation stops the deploy"; fi
-check "...and is never installed" test ! -e "$V/etc/cron.d/bad.name"
+if command -v systemd-analyze >/dev/null; then
+    if bash "$R/install.sh" --root "$V" -y maint >/dev/null 2>&1; then bad "a misspelt unit key stops the deploy"; else ok "a misspelt unit key stops the deploy"; fi
+    check "...and that unit is never installed" test ! -e "$V/etc/systemd/system/dotfiles-sys-maint.timer"
+else
+    skip "systemd-analyze not installed"
+fi
 # A checkout under umask 002 has 0664 files; as root, logrotate refuses to read a
 # group-writable config. The deploy must judge the file as it will be installed (0644).
 G="$TMP/umask002"

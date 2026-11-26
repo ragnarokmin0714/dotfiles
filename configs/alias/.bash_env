@@ -3,7 +3,7 @@
 # @brief Foundation of the runtime library: platform globals, defaults, style, log helpers.
 # @description
 #   Sourced first, before every other module -- interactively (via the system bashrc
-#   hook), by /usr/local/sbin scripts under cron, and by the deploy framework
+#   hook), by /usr/local/sbin scripts under systemd timers, and by the deploy framework
 #   (lib/core.sh), which sources the repo copy. Holds what the other modules look up
 #   rather than call as a feature:
 #     - Platform : OS_* / PKG_MGR / SUDO / SYS_BASHRC, detected once from /etc/os-release
@@ -92,13 +92,21 @@ ALIAS_DIR="${ALIAS_DIR:-/etc/profile.d/.alias}"
 SBIN_DIR="${SBIN_DIR:-/usr/local/sbin}"
 # @const LOGROTATE_DIR     logrotate drop-ins (configs/logrotate.d).
 LOGROTATE_DIR="${LOGROTATE_DIR:-/etc/logrotate.d}"
-# @const CRON_DIR          cron drop-ins (configs/cron.d).
+# @const CRON_DIR          cron drop-ins. Nothing of ours lands there any more: the
+#                          maint module removes the old dotfiles-maint schedule and
+#                          names any other entry that would run the scripts twice.
 CRON_DIR="${CRON_DIR:-/etc/cron.d}"
+# @const SYSTEMD_UNIT_DIR  Local systemd units (configs/systemd): the maintenance timers.
+SYSTEMD_UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 # @const DOTFILES_LOG_DIR  Logs of the maintenance scripts and of deploy runs. Its own
 #                          root-owned directory: Ubuntu's /var/log is group-writable
 #                          (root:syslog 775), and logrotate refuses to rotate there
 #                          without a `su` directive.
 DOTFILES_LOG_DIR="${DOTFILES_LOG_DIR:-/var/log/dotfiles}"
+# @const DOTFILES_RUN_DIR  What the maintenance run found that holds until the next boot
+#                          (a reboot due). On tmpfs, so the reboot that settles it also
+#                          clears it.
+DOTFILES_RUN_DIR="${DOTFILES_RUN_DIR:-/run/dotfiles}"
 
 # ##############################################################################
 # @section Defaults
@@ -109,6 +117,16 @@ DOTFILES_LOG_DIR="${DOTFILES_LOG_DIR:-/var/log/dotfiles}"
 # @const NOW_FMT  strftime format for log timestamps and the `now` alias,
 #                 e.g. 2026-07-03 08:45:02.
 NOW_FMT="${NOW_FMT:-+%Y-%m-%d %H:%M:%S}"
+
+# @const CLOCK_CHECK_URL  Web server whose HTTP Date header clock_skew compares with the
+#                         local clock. Plain http on purpose: a clock hours off can fail
+#                         a TLS check. The answer only triggers an NTP re-sync -- NTP, not
+#                         this header, sets the time -- so a forged one costs a restart.
+CLOCK_CHECK_URL="${CLOCK_CHECK_URL:-http://www.google.com/}"
+# @const CLOCK_MAX_SKEW   Seconds off that reference before ntp-sync.sh re-syncs.
+CLOCK_MAX_SKEW="${CLOCK_MAX_SKEW:-30}"
+# @const DISK_ALERT_PCT   Use (%) at which sys_alerts names a local filesystem.
+DISK_ALERT_PCT="${DISK_ALERT_PCT:-85}"
 
 # @const GIT_REMOTE       Remote the git helpers push to and fetch from.
 GIT_REMOTE="${GIT_REMOTE:-origin}"

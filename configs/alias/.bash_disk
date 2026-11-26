@@ -182,7 +182,7 @@ alias dut='disk_usage_top'
 # @description Free disk space from regenerable caches: npm and pnpm caches (when
 #              installed), the package manager cache, unused dependencies and old
 #              kernels (apt autoremove covers both; dnf needs remove --oldinstallonly).
-#              sys_maintain calls this, and sys-maint.sh runs that from cron -- so
+#              sys_maintain calls this, and sys-maint.sh runs that unattended -- so
 #              every step is non-interactive and a missing tool is skipped, not fatal.
 # @param -n | --dry-run  flag  Print the steps, run nothing
 # @param -y | --yes      flag  Accepted for symmetry with sys_maintain (nothing asks)

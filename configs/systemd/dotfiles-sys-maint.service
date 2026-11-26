@@ -1,0 +1,15 @@
+# /etc/systemd/system/dotfiles-sys-maint.service -- deployed by dotfiles (modules/maint);
+# edits are overwritten. Started by dotfiles-sys-maint.timer; by hand:
+# systemctl start dotfiles-sys-maint.service
+[Unit]
+Description=dotfiles maintenance: upgrade packages, clean up disk, report patch status
+Wants=network-online.target
+# On resume every missed timer fires at once: let the distro's own apt runs finish
+# first, or apt-get here stops at once on their dpkg lock. Absent units (RHEL) are no-ops.
+After=network-online.target apt-daily.service apt-daily-upgrade.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sys-maint.sh
+StandardOutput=append:/var/log/dotfiles/sys-maint.log
+StandardError=inherit

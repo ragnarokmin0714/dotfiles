@@ -29,7 +29,7 @@ fi
 
 # @name df_path
 # @description The real path for a system path: DF_ROOT prefixed.
-# @example target=$(df_path /etc/cron.d/dotfiles-maint)
+# @example target=$(df_path /etc/logrotate.d/dotfiles)
 df_path() { printf '%s%s' "$DF_ROOT" "$1"; }
 
 # @name df_same
@@ -176,13 +176,7 @@ df_install_dir() {
         [[ "$name" == $prune ]] || continue
         # shellcheck disable=SC2053
         [[ -n "$keep" && "$name" == $keep ]] && continue
-        if (( DF_DRY_RUN )); then
-            log_info "[dry-run] remove ${dst_dir}/${rel} (no longer in ${src_dir#"$DOTFILES_ROOT"/})"
-            continue
-        fi
-        df_backup "$f"
-        rm -f "$f"
-        log_warn "removed    ${dst_dir}/${rel} (no longer in ${src_dir#"$DOTFILES_ROOT"/})"
+        df_remove "${dst_dir}/${rel}" "no longer in ${src_dir#"$DOTFILES_ROOT"/}"
     done < <(find "$target_dir" -type f -print0)
 }
 
@@ -198,20 +192,12 @@ _df_manifest_sync() {
     local -A now=()
     local rel
     for rel in "$@"; do now[$rel]=1; done
-    local mf real
+    local mf
     mf=$(df_path "$dst_dir/.dotfiles-manifest")
     if [[ -f "$mf" ]]; then
         while IFS= read -r rel; do
             [[ -z "$rel" || -n "${now[$rel]:-}" ]] && continue
-            real=$(df_path "$dst_dir/$rel")
-            [[ -e "$real" || -L "$real" ]] || continue
-            if (( DF_DRY_RUN )); then
-                log_info "[dry-run] remove ${dst_dir}/${rel} (dropped from the repo)"
-                continue
-            fi
-            df_backup "$real"
-            rm -f "$real"
-            log_warn "removed    ${dst_dir}/${rel} (dropped from the repo)"
+            df_remove "$dst_dir/$rel" "dropped from the repo"
         done < "$mf"
     fi
     (( DF_DRY_RUN )) && return 0
@@ -365,6 +351,25 @@ df_mkdir() {
     log_ok "directory  $1 (${mode})"
 }
 
+# @name df_remove
+# @description Remove a system file dotfiles no longer ships, backed up first. Already
+#              gone: nothing to do.
+# @param $1  string  System path
+# @param $2  string  Why, for the log line
+# @example df_remove "$CRON_DIR/dotfiles-maint" "replaced by systemd timers"
+df_remove() {
+    local target
+    target=$(df_path "$1")
+    [[ -e "$target" || -L "$target" ]] || return 0
+    if (( DF_DRY_RUN )); then
+        log_info "[dry-run] remove $1 ($2)"
+        return 0
+    fi
+    df_backup "$target"
+    rm -f "$target"
+    log_warn "removed    $1 ($2)"
+}
+
 # ##############################################################################
 # @section Validators -- run on the source, before it is installed
 # ##############################################################################
@@ -394,22 +399,18 @@ df_check_logrotate() {
     fi
 }
 
-# @name df_check_cron
-# @description A cron.d file cron will actually read: no dot in the name (Debian's
-#              cron skips such files silently), a final newline (the last line is
-#              dropped without one), and every job line naming a user.
-df_check_cron() {
-    local f="$1" name
-    name=$(basename "$f")
-    [[ "$name" != *.* ]] || { log_err "${name}: cron ignores cron.d files with a dot in the name"; return 1; }
-    [[ -z "$(tail -c1 "$f")" ]] || { log_err "${name}: no final newline -- cron drops the last line"; return 1; }
-    awk '
-        /^[[:space:]]*(#|$)/ { next }
-        /^[A-Za-z_][A-Za-z0-9_]*=/ { next }
-        /^@/ { if (NF < 3) { bad = 1; print "line " NR ": @schedule user command" > "/dev/stderr" } next }
-        NF < 7 { bad = 1; print "line " NR ": min hour dom mon dow user command" > "/dev/stderr" }
-        END { exit bad }
-    ' "$f"
+# @name df_check_systemd
+# @description systemd-analyze verify on a unit file. systemd only warns about an
+#              unknown key and then ignores it -- a misspelt Persistent= would quietly
+#              drop the catch-up runs -- so any complaint about this unit fails it,
+#              except one: the program ExecStart= names may not exist yet (before its
+#              first deploy, in a sandbox). Lines about other units are the host's.
+#              Skipped with a warning where systemd-analyze is absent (containers).
+df_check_systemd() {
+    command -v systemd-analyze &>/dev/null || { log_warn "systemd-analyze not installed -- ${1##*/} not checked"; return 0; }
+    local out
+    out=$(systemd-analyze verify "$1" 2>&1 | grep -F "${1##*/}" | grep -v 'is not executable') || true
+    [[ -z "$out" ]] || { printf '%s\n' "$out" >&2; return 1; }
 }
 
 # @name df_check_sudoers
