@@ -3,7 +3,7 @@
 # @order  30
 #
 #   configs/sbin/        -> SBIN_DIR       (0750)  sys-maint.sh, ntp-sync.sh
-#   configs/logrotate.d/ -> LOGROTATE_DIR  (0644)  rotation for DOTFILES_LOG_DIR/*.log
+#   configs/logrotate.d/ -> LOGROTATE_DIR  (0644)  rotation for DOTFILES_LOG_DIR/*.log (0640 root:adm)
 #   configs/cron.d/      -> CRON_DIR       (0644)  the schedule
 # The scripts source the deployed alias library (sys_maintain, ntp_sync, log_*), so the
 # shell module must have run. Each file is validated before it lands: bash -n,
@@ -18,6 +18,15 @@ fi
 
 pkg_install "${DF_N[@]}" cron logrotate
 df_mkdir -m 0755 "$DOTFILES_LOG_DIR"
+# Logs are 0640 root:adm, so an adm member reads them without sudo. logrotate creates
+# each new file that way; this creates them before cron's first >> would (0644), and
+# brings files and archives from before that rule into line.
+for log in sys-maint.log ntp-sync.log; do
+    [[ -e "$(df_path "$DOTFILES_LOG_DIR/$log")" ]] ||
+        df_run install -m 0640 -g adm /dev/null "$DOTFILES_LOG_DIR/$log"
+done
+df_run find "$DOTFILES_LOG_DIR" -maxdepth 1 -type f -name '*.log*' \
+    \( ! -group adm -o ! -perm 0640 \) -exec chgrp adm {} + -exec chmod 0640 {} +
 df_install_dir -m 0750 -v df_check_bash      "$DOTFILES_ROOT/configs/sbin"        "$SBIN_DIR"
 df_install_dir -m 0644 -v df_check_logrotate "$DOTFILES_ROOT/configs/logrotate.d" "$LOGROTATE_DIR"
 # Only our own file lands in CRON_DIR: no -p, so every other drop-in there stays
