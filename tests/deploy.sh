@@ -81,6 +81,9 @@ U="$S/etc/systemd/system"
 check "timers and services 0644" bash -c "for f in '$U'/dotfiles-{sys-maint,ntp-sync}.{service,timer}; do test \"\$(stat -c %a \"\$f\")\" = 644 || exit 1; done"
 # The reason for timers: cron silently drops a run that falls while the host sleeps
 check "the daily run catches up on runs missed while asleep or off" grep -qx 'Persistent=true' "$U/dotfiles-sys-maint.timer"
+# systemd sets HOME only for a unit with User=, and the scripts' library stops without it
+# (set -u): both services died on their first line from 2026-11-26 to 12-02
+check "each service sets User=, so systemd gives it a HOME" bash -c "for f in '$U'/dotfiles-*.service; do grep -qx 'User=root' \"\$f\" || exit 1; done"
 check "the old cron schedule is removed, so nothing runs twice" test ! -e "$S/etc/cron.d/dotfiles-maint"
 check "...and backed up first" bash -c "ls '$S'/var/backups/dotfiles/*/etc/cron.d/dotfiles-maint"
 check "another unit in the shared unit directory is left alone" test -f "$U/other-app.service"

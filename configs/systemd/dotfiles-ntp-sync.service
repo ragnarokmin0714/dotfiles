@@ -7,6 +7,8 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+# Only with User= does systemd set HOME, which the alias library needs (set -u).
+User=root
 ExecStart=/usr/local/sbin/ntp-sync.sh
 StandardOutput=append:/var/log/dotfiles/ntp-sync.log
 StandardError=inherit

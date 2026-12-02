@@ -10,6 +10,9 @@ After=network-online.target apt-daily.service apt-daily-upgrade.service
 
 [Service]
 Type=oneshot
+# Not for the user (root is the default): only with User= does systemd set HOME, USER
+# and LOGNAME, as cron did, and the alias library stops on an unset HOME (set -u).
+User=root
 ExecStart=/usr/local/sbin/sys-maint.sh
 StandardOutput=append:/var/log/dotfiles/sys-maint.log
 StandardError=inherit
