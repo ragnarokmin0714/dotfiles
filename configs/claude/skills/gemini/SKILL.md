@@ -64,8 +64,14 @@ gem.py tts   [-m MODEL] [-v VOICE] -o FILE.wav TEXT
   `--fps 15`. More frames cost more tokens (about 250 per frame).
 - `image` and `tts` write a `FILE.json` beside each output (model, prompt, date):
   keep it with the asset, it is the record of where the asset came from.
-- `tts` text may carry a style cue (`Say sleepily: ...`). Newer TTS models return
-  a whole WAV, older ones raw PCM; `gem.py` handles both.
+- `tts` style goes in bracket tags inside the text: `[sleepy] 好睏喔。[yawns] 哈啊～`.
+  Do not use a `Say sleepily: ...` cue: on 2026-12-07 both 3.8 TTS models read
+  such cues aloud, long or short, while tags and plain text never were. Newer
+  TTS models return a whole WAV, older ones raw PCM; `gem.py` handles both.
+- Check every take before showing it: `gem.py text -f take.wav` with a request
+  for a strict transcription, **one clip per call** (several short clips in one
+  call get run together and misattributed). It catches spoken cues; it is not a
+  judge of accent or quality, which only a listener can tell.
 
 ## Quotas (state on 2026-11-09)
 
@@ -74,6 +80,10 @@ gem.py tts   [-m MODEL] [-v VOICE] -o FILE.wav TEXT
   free-tier limit of 0 ("needs billing"): billing must be turned on for the
   key's project (Roger's AI Pro Cloud credit). Once it is, the chains reach
   them by themselves.
+- TTS free tier is small: on 2026-12-07 each 3.8 TTS model stopped after 13–15
+  requests for the day (`GenerateRequestsPerDay...`, resets at midnight
+  Pacific, 16:00 in Taiwan) and allows only a few a minute, so space calls
+  20 s or more apart and plan a trial within that budget.
 - 3.8 and 3.7 Flash were often overloaded on 2026-11-09 (503, or no answer for
   minutes). A model with others behind it gets 90 s and no retries; the last
   one gets 180 s and two 503 retries.
