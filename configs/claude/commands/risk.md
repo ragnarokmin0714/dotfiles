@@ -29,6 +29,7 @@ $ARGUMENTS picks the session; with none, go by Taipei time now:
      - Add US index futures and VIX (`ES=F`, `NQ=F`, `^VIX`) and `TWD=X` from the Yahoo chart API. Write a small one-off script in your scratchpad: `query1.finance.yahoo.com/v8/finance/chart/<sym>?range=1d&interval=5m`, `meta.regularMarketPrice` vs `chartPreviousClose`.
      - After 08:30, add the TWSE trial-match prices for the holdings when MIS shows them; if it does not, skip them rather than wait.
      - Mention US market holidays and half days that leave Taiwan without a fresh US close.
+     - Add the overnight report's 美國利率與信用 rows (10-year yield, high-yield and Baa spreads) as background, not as a call on the open.
    - **盤中**:
      - TAIEX and holdings from `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw|tse_0050.tw|…&json=1&delay=0`.
      - Turnover so far from `https://mis.twse.com.tw/stock/data/mis_ohlc_TSE.txt`, where `staticObj.tz` is in 元.
@@ -40,7 +41,8 @@ $ARGUMENTS picks the session; with none, go by Taipei time now:
    - Any figure that cannot be fetched is 「資料未提供」. Never fill it from memory.
 4. **Write the briefing.**
    - Lead with the lights table and 組合判讀, copied verbatim from the report.
-   - Then what changed since the previous trading day: lights that switched, foreign flows, 投信, margin. For the maintenance ratio, lower is worse; say which way it moved in those words.
+   - Then the report's 參考指標 in one short table: 位置 (how far below the 250-day high, above or below 年線), 乖離 (the close against 月線 and 季線), 連漲連跌 (today's run, and its row of the next-day table next to 任一天), 市場寬度 (stocks up / down), 估值 (latest monthly P/E, its percentile and the rough estimate for today) and KD (K, D, state). For each, put the bold row for today's state next to the 任一天 row. They have no lights: present them as what followed that state in the past, never as a signal to buy or sell.
+   - Then what changed since the previous trading day: lights that switched, foreign flows, 投信, 自營商, margin. Add the month-to-date row of the report's 誰在買 table (外資, 投信, 自營商, 其他) and, in the first briefing of a month, last month's row too. For the maintenance ratio, lower is worse; say which way it moved in those words.
    - Then the live context table, with each figure's source and time.
    - Then what to watch next, including when forced selling from recent margin calls would land: a call below 130% leaves two business days to top up, and selling starts around the third trading day. Present that timing as approximate.
    - If `ref/holdings.md` lists holdings, add one short mechanical note on how the session's moves reach them (for example, 00631L moves about 2× the 0050 move each day). If it records undecided items, remind him of them in one line.
