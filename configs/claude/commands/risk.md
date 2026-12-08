@@ -13,7 +13,7 @@ $ARGUMENTS picks the session; with none, go by Taipei time now:
 | `盤中` / `intraday` | 09:00–13:30 | 盤中 |
 | `盤後` / `close` | after 13:30, and on non-trading days | 盤後 |
 
-`--date YYYYMMDD` runs `python3 -I scripts/risk.py --date YYYYMMDD` for a past day instead: relay that report, no live context, no saved briefing.
+`--date YYYYMMDD` runs `python3 -I scripts/risk.py --date YYYYMMDD` for a past day instead: relay that report and add the 白話說明 of step 4, no live context, no saved briefing.
 
 ## Steps
 
@@ -46,6 +46,12 @@ $ARGUMENTS picks the session; with none, go by Taipei time now:
    - Then the live context table, with each figure's source and time.
    - Then what to watch next, including when forced selling from recent margin calls would land: a call below 130% leaves two business days to top up, and selling starts around the third trading day. Present that timing as approximate.
    - If `ref/holdings.md` lists holdings, add one short mechanical note on how the session's moves reach them (for example, 00631L moves about 2× the 0050 move each day). If it records undecided items, remind him of them in one line.
+   - End with a 「白話說明」 section (Roger asked for one in every briefing, 2026-12-08), so he can read the tables without the jargon:
+     - Use only figures already in the briefing: no new lookups or numbers, and no buy/sell, target-price or entry/exit wording.
+     - Go through the four questions of `~/financer/docs/reading-guide.md` §六 4 in order: 誰在賣 (①②), 錢走了沒 (⑥), 散戶退了沒 (③④⑧), 開頭還是尾聲 (⑤④). Give one plain line each with today's numbers. Reuse that guide's 夜市 wording (外資 is the biggest stall, 融資 is retail borrowing to set up a stall, VIX is the fear thermometer) so the explanations stay the same from day to day.
+     - Then the 參考指標. For each, say whether today's bold row differs from 任一天, or that it 「沒多說什麼」. Keep 再跌 ≥ 5% 的機率 (how bumpy the next month may be) apart from 20 日後平均 (direction). Say that an average is not a forecast.
+     - Close with one sentence that names the situation (for example 「外資撤資型」, or 「散戶融資還沒退，恐慌已經有了」) and the one thing to watch.
+     - Explain a term in a few words only where it first appears in the section. Keep the section short, about 10–15 lines.
 5. **Save it** to `~/financer/data/risk/<YYYY-MM-DD>-<label>.md`, using today's Taipei date.
    - Put a line with the generation time under the title.
    - A rerun of the same label on the same day overwrites the file.

@@ -42,6 +42,12 @@ $ARGUMENTS may be loose ("先跌到 33000 再漲到 49000，一年", "33k 49k 6m
    - The 00631L cost c and TAIEX share w from section 一, and that c moves with the TX futures basis (section 三 lists the break-even under each measured c). If section 六 shows 00631L lagging 2× 0050 by a lot over the past year, say so in one line: it changes what holding 00631L means.
    - The model check (section 六) when the gap is above 3 points, with the likely reason (premium or discount on the last day).
    - Missing data, if any.
+   - End with a 「白話說明」 section (Roger asked for one in every briefing, 2026-12-08). Keep it to about 8–12 lines, use only figures already in the briefing, and reuse the wording of `~/financer/docs/reading-guide.md` §九 (the 開車到高雄 example) so it reads the same each time:
+     - What the run assumes: the index follows this one path. It does not say the path is likely; the base rate covers that, and only as a past frequency.
+     - Why 0050 has one number and 00631L a range: 0050 only depends on the start and end points; 00631L also depends on how bumpy the ride is (波動耗損) and on its cost c. Read today's median as the middle of the 1,000 routes, and P10–P90 as where the worse and better tenths fall.
+     - The break-even volatility next to the current 20-day volatility, in one plain line.
+     - The deepest loss as the worst point on the way, not the end result.
+     - One closing sentence on what the run shows, without saying which to hold.
 4. **Reply** with the briefing and the saved path. End with 「以上是資料整理，不是買賣建議。」
 
 ## --report
@@ -55,7 +61,7 @@ A full report for keeping, in `~/financer/reports/<YYYY-MM-DD>-scenario-<slug>.m
    - The script's sections, tables verbatim.
    - **期間事件**: the list from step 2.
    - **個股補充** when `--stocks` is set: consensus EPS and targets from step 1, or 「查無公開來源」.
-   - **怎麼讀**: two or three lines on what the median and the P10–P90 range mean, and why 0050 has no range (the path is fixed).
+   - **白話說明**: the section from step 3 of the briefing, ending with 「以上是資料整理，不是買賣建議。」.
 4. Append a row to `reports/INDEX.md`: scope `情境`, 主體 the route (`39308→33000→49000`), 其他代號 the stocks.
 
 ## --gemini
