@@ -29,7 +29,7 @@ $ARGUMENTS picks the session; with none, go by Taipei time now:
      - Add US index futures and VIX (`ES=F`, `NQ=F`, `^VIX`) and `TWD=X` from the Yahoo chart API. Write a small one-off script in your scratchpad: `query1.finance.yahoo.com/v8/finance/chart/<sym>?range=1d&interval=5m`, `meta.regularMarketPrice` vs `chartPreviousClose`.
      - After 08:30, add the TWSE trial-match prices for the holdings when MIS shows them; if it does not, skip them rather than wait.
      - Mention US market holidays and half days that leave Taiwan without a fresh US close.
-     - Add the overnight report's 美國利率與信用 rows (10-year yield, high-yield and Baa spreads) as background, not as a call on the open.
+     - Add the overnight report's 美國恐慌 line (VIX against VIX3M: inverted or not, and the bold row of its table next to 任一天) and its 美國利率與信用 rows (10-year yield, high-yield and Baa spreads, the St. Louis Fed stress index) as background, not as a call on the open.
    - **盤中**:
      - TAIEX and holdings from `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw|tse_0050.tw|…&json=1&delay=0`.
      - Turnover so far from `https://mis.twse.com.tw/stock/data/mis_ohlc_TSE.txt`, where `staticObj.tz` is in 元.
