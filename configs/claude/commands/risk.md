@@ -45,12 +45,14 @@ $ARGUMENTS picks the session; with none, go by Taipei time now:
    - Then what changed since the previous trading day: lights that switched, foreign flows, 投信, 自營商, margin. Add the month-to-date row of the report's 誰在買 table (外資, 投信, 自營商, 其他) and, in the first briefing of a month, last month's row too. For the maintenance ratio, lower is worse; say which way it moved in those words.
    - Then the live context table, with each figure's source and time.
    - Then what to watch next, including when forced selling from recent margin calls would land: a call below 130% leaves two business days to top up, and selling starts around the third trading day. Present that timing as approximate.
+     - Give how far ④ is from its 🔴 line (150%; once below it, from 140%) in these words: 「融資買進的那籃股票再跌約 X%，大約等於加權指數跌 Y%（約 Z 點）」. X = 1 − line ÷ today's ratio, assuming the margin amount stays the same. The basket is every listed stock bought on margin, weighted by its margin market value, and is far less TSMC-heavy than the index (2026-12-08: 2330 is 8.4% of it, against about 57% of 0050). Y = X ÷ 1.1 to X ÷ 1.2, because the ratio has moved about 1.1–1.2× the TAIEX (0.5–1.7× on big days); Z is the matching TAIEX range from today's close. Mark all three as 自算 and rough.
+     - Say once that the ratio is a market-wide average: some accounts are already below 130% and being called while the average is far above it.
    - If `ref/holdings.md` lists holdings, add one short mechanical note on how the session's moves reach them (for example, 00631L moves about 2× the 0050 move each day). If it records undecided items, remind him of them in one line.
    - End with a 「白話說明」 section (Roger asked for one in every briefing, 2026-12-08), so he can read the tables without the jargon:
      - Use only figures already in the briefing: no new lookups or numbers, and no buy/sell, target-price or entry/exit wording.
      - Go through the four questions of `~/financer/docs/reading-guide.md` §六 4 in order: 誰在賣 (①②), 錢走了沒 (⑥), 散戶退了沒 (③④⑧), 開頭還是尾聲 (⑤④). Give one plain line each with today's numbers. Reuse that guide's 夜市 wording (外資 is the biggest stall, 融資 is retail borrowing to set up a stall, VIX is the fear thermometer) so the explanations stay the same from day to day.
      - Then the 參考指標. For each, say whether today's bold row differs from 任一天, or that it 「沒多說什麼」. Keep 再跌 ≥ 5% 的機率 (how bumpy the next month may be) apart from 20 日後平均 (direction). Say that an average is not a forecast.
-     - Close with one sentence that names the situation (for example 「外資撤資型」, or 「散戶融資還沒退，恐慌已經有了」) and the one thing to watch.
+     - Close with one sentence that names the situation (for example 「外資撤資型」, or 「散戶融資還沒退，恐慌已經有了」) and the one thing to watch. When that is the 150% line, use the basket-and-index wording above.
      - Explain a term in a few words only where it first appears in the section. Keep the section short, about 10–15 lines.
 5. **Save it** to `~/financer/data/risk/<YYYY-MM-DD>-<label>.md`, using today's Taipei date.
    - Put a line with the generation time under the title.
