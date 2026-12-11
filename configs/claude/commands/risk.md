@@ -1,5 +1,5 @@
 ---
-description: Run financer's market-stress check (scripts/risk.py) now, relay its lights verbatim, add live context for the time of day (pre-market, intraday or after the close), and save the briefing under ~/financer/data/risk/
+description: Run financer's market-stress check (scripts/risk.py) now, relay its lights verbatim, add live context for the time of day (pre-market, intraday or after the close), and save the briefing under ~/financer/data/risk/; with 週 or 月, write the plain-language part of the weekly or monthly summary
 ---
 Run the Taiwan market-stress check for Roger and brief him on it. No subagent: you run the scripts and fetch the live quotes yourself. Reply in Traditional Chinese (Taiwan usage).
 
@@ -14,6 +14,31 @@ $ARGUMENTS picks the session; with none, go by Taipei time now:
 | `盤後` / `close` | after 13:30, and on non-trading days | 盤後 |
 
 `--date YYYYMMDD` runs `python3 -I scripts/risk.py --date YYYYMMDD` for a past day instead: relay that report and add the 白話說明 of step 4, no live context, no saved briefing.
+
+`週` / `week` and `月` / `month` write the weekly or monthly summary instead of a briefing: follow 「週總結、月總結」 below and skip the Steps.
+
+## 週總結、月總結
+
+Roger asked for them on 2026-12-11. `scripts/risk_summary.py` writes the tables and six charts; you write only the 白話總結.
+
+1. **Get the file.** The period is the calendar week or month that holds yesterday (Taipei).
+   - Read `~/financer/data/risk/summary/INDEX.md`. If it lists that period as 完整, use that file: the Saturday 08:30 and 1st-of-month 08:30 timers wrote it.
+   - Otherwise run `bash ops/job.sh summary-week` (or `summary-month`) in `~/financer` and take the path from the new line of `data/logs/cron.log`. `exit=3`: a source was missing and the file says which; carry on. `skipped`: risk.py held the lock for 30 minutes; say so and stop. The first monthly run backfills a year of daily data and can take half an hour.
+2. **Read it.** Read the file's tables, and look at its charts when a number needs context. Do not recompute or restate figures differently from the file.
+3. **Write the 白話總結.** Replace everything below the marker line `<!-- 白話總結：… -->` (keep the marker itself; the script's reruns keep what is below it).
+   - If the file is 未完整, begin with the line 「（本段依未完整資料撰寫，資料至 MM/DD）」. The script then flags it 要重寫 once the period is over; when a file says 要重寫, write it afresh.
+   - Use only the file's figures. The one addition: when the 美股與利率 table shows a large US move, search once for why, and name the sources.
+   - No buy/sell, target-price or entry/exit wording, and no forecasts. Reuse the 夜市 wording of `~/financer/docs/reading-guide.md` §六 4.
+   - Go in this order, one or two plain lines each, about 15–20 lines in all:
+     1. 這期發生什麼: the TAIEX change and range, and volume against the previous period.
+     2. 誰在賣: the 法人 totals, and 外資's futures position.
+     3. 槓桿與空單: 融資 and the maintenance ratio, with its lowest day. Lower is worse; name the call line in force, checked as step 4 says. Then 融券 and 借券賣出.
+     4. 燈號: which lights stayed red or yellow on most days.
+     5. 美股帶著走還是台股自己的問題: compare the TAIEX with SOX and the S&P 500 over the period. A TAIEX fall much larger than SOX's points to local selling, such as margin calls or foreign outflow; a similar move points to the US.
+     6. 劇本: what the period's 紀錄 rows changed.
+   - Close with one sentence that names the period's situation, then 「以上是資料整理，不是買賣建議。」
+   - Then change the file's header line `- 白話總結：…` to `- 白話總結：已補（<YYYY-MM-DD>）`, and run `python3 -I scripts/risk_summary.py --index` to refresh INDEX.md.
+4. **Reply** with the 白話總結, the file's path, and whether the period is 完整 or 未完整.
 
 ## Steps
 
