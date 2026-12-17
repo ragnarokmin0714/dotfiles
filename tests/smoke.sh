@@ -88,6 +88,11 @@ run "sys_update -n prints, runs nothing" - 'sys_update -n | grep -q "upgrade"'
 # A kernel security fix is a new package (linux-image-<next ABI>): plain upgrade keeps it back
 run "apt upgrade installs new packages, removes none" "OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04" \
     'out=$(sys_update -n); grep -q "apt-get upgrade --with-new-pkgs" <<< "$out" && ! grep -q full-upgrade <<< "$out"'
+# unattended-upgrades holds the dpkg lock for minutes; failing on it cost a whole day's
+# run (2026-12-12). Every apt-get of the daily run waits for it instead.
+run "every apt-get of the daily run waits for a busy lock" "OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04" \
+    'out=$(sys_update -n; sys_update -n -y; clean_up_disk -n)
+     (( $(grep -c "apt-get" <<< "$out") == 6 && $(grep -c "DPkg::Lock::Timeout=600" <<< "$out") == 6 ))'
 # What is left unpatched matters most when the upgrade failed, and the timer must still see the failure
 run "sys_maintain reports patch status even after a failed update" - \
     'sys_update() { return 3; }; sys_patch_status() { echo reported; }; rc=0; out=$(sys_maintain -y) || rc=$?; (( rc == 3 )) && grep -q reported <<< "$out"'

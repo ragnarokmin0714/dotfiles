@@ -183,7 +183,8 @@ alias dut='disk_usage_top'
 #              installed), the package manager cache, unused dependencies and old
 #              kernels (apt autoremove covers both; dnf needs remove --oldinstallonly).
 #              sys_maintain calls this, and sys-maint.sh runs that unattended -- so
-#              every step is non-interactive and a missing tool is skipped, not fatal.
+#              every step is non-interactive and a missing tool is skipped, not fatal;
+#              apt-get waits for a busy lock as sys_update's does (APT_LOCK_TIMEOUT).
 # @param -n | --dry-run  flag  Print the steps, run nothing
 # @param -y | --yes      flag  Accepted for symmetry with sys_maintain (nothing asks)
 # @example cud
@@ -204,7 +205,8 @@ clean_up_disk() {
     command -v npm  &>/dev/null && steps+=("npm cache clean --force")
     command -v pnpm &>/dev/null && steps+=("pnpm store prune")
     case "$PKG_MGR" in
-        apt) steps+=("$SUDO apt-get clean" "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get autoremove -y") ;;
+        apt) steps+=("$SUDO apt-get clean -o DPkg::Lock::Timeout=${APT_LOCK_TIMEOUT}"
+                     "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get autoremove -y -o DPkg::Lock::Timeout=${APT_LOCK_TIMEOUT}") ;;
         dnf) steps+=("$SUDO dnf clean all" "$SUDO dnf autoremove -y" "$SUDO dnf remove --oldinstallonly -y") ;;
         *)   log_err "No supported package manager (OS family: ${OS_FAMILY})"; return 1 ;;
     esac

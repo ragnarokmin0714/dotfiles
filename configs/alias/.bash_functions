@@ -377,7 +377,9 @@ alias fm='free_mem'
 #              conffile prompt would hang it). On apt the default is
 #              `upgrade --with-new-pkgs`: a kernel security fix arrives as a new
 #              package (linux-image-<next ABI>), which a plain upgrade keeps back.
-#              It still removes nothing -- that takes -f.
+#              It still removes nothing -- that takes -f. apt-get waits up to
+#              APT_LOCK_TIMEOUT seconds for another apt or dpkg run to finish
+#              (unattended-upgrades), instead of failing at once on its lock.
 # @param -y | --yes      flag  Fully non-interactive
 # @param -n | --dry-run  flag  Print the commands, run nothing
 # @param -f | --full     flag  apt: full-upgrade, which may also remove packages to
@@ -400,12 +402,12 @@ sys_update() {
     local -a refresh upgrade
     case "$PKG_MGR" in
         apt)
-            local -a verb=(upgrade --with-new-pkgs)
+            local -a verb=(upgrade --with-new-pkgs) lock_wait=(-o "DPkg::Lock::Timeout=${APT_LOCK_TIMEOUT}")
             (( full )) && verb=(full-upgrade)
-            refresh=(apt-get update)
-            upgrade=(apt-get "${verb[@]}")
+            refresh=(apt-get update "${lock_wait[@]}")
+            upgrade=(apt-get "${verb[@]}" "${lock_wait[@]}")
             (( yes )) && upgrade=(env DEBIAN_FRONTEND=noninteractive apt-get -y
-                -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "${verb[@]}")
+                -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "${verb[@]}" "${lock_wait[@]}")
             ;;
         dnf)
             refresh=(dnf makecache)
