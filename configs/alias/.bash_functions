@@ -369,6 +369,13 @@ alias fm='free_mem'
 # --- System updates ---
 # =========================
 
+# @name _dpkg_interrupted
+# @description Internal: succeed when dpkg's journal holds an entry. After a failed apt
+#              run that means a dpkg run stopped half way, and apt refuses everything
+#              until `dpkg --configure -a` finishes it. A dpkg still running has one
+#              too, so ask only after apt has failed: apt waited for the lock first.
+_dpkg_interrupted() { compgen -G "$DPKG_ADMIN_DIR/updates/[0-9]*" >/dev/null; }
+
 # @name sys_update
 # @description Refresh the package index and upgrade every package (PKG_MGR). Without
 #              -y the package manager asks its own question; with -y nothing asks --
@@ -379,7 +386,9 @@ alias fm='free_mem'
 #              package (linux-image-<next ABI>), which a plain upgrade keeps back.
 #              It still removes nothing -- that takes -f. apt-get waits up to
 #              APT_LOCK_TIMEOUT seconds for another apt or dpkg run to finish
-#              (unattended-upgrades), instead of failing at once on its lock.
+#              (unattended-upgrades), instead of failing at once on its lock. When the
+#              upgrade fails because an earlier dpkg run stopped half way, it runs
+#              `dpkg --configure -a` to finish that one and upgrades once more.
 # @param -y | --yes      flag  Fully non-interactive
 # @param -n | --dry-run  flag  Print the commands, run nothing
 # @param -f | --full     flag  apt: full-upgrade, which may also remove packages to
@@ -399,15 +408,19 @@ sys_update() {
         shift
     done
 
-    local -a refresh upgrade
+    local -a refresh upgrade recover=()
     case "$PKG_MGR" in
         apt)
             local -a verb=(upgrade --with-new-pkgs) lock_wait=(-o "DPkg::Lock::Timeout=${APT_LOCK_TIMEOUT}")
             (( full )) && verb=(full-upgrade)
             refresh=(apt-get update "${lock_wait[@]}")
             upgrade=(apt-get "${verb[@]}" "${lock_wait[@]}")
-            (( yes )) && upgrade=(env DEBIAN_FRONTEND=noninteractive apt-get -y
-                -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "${verb[@]}" "${lock_wait[@]}")
+            recover=(dpkg --configure -a)
+            if (( yes )); then
+                upgrade=(env DEBIAN_FRONTEND=noninteractive apt-get -y
+                    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "${verb[@]}" "${lock_wait[@]}")
+                recover=(env DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a)
+            fi
             ;;
         dnf)
             refresh=(dnf makecache)
@@ -420,10 +433,22 @@ sys_update() {
     if (( dry )); then
         log_info "Dry run -- would run:"
         printf '  %s\n' "${SUDO:+$SUDO }${refresh[*]}" "${SUDO:+$SUDO }${upgrade[*]}"
+        if (( ${#recover[@]} )) && _dpkg_interrupted; then
+            log_info "dpkg's journal is not empty; if the upgrade fails on it, then:"
+            printf '  %s\n' "${SUDO:+$SUDO }${recover[*]}" "${SUDO:+$SUDO }${upgrade[*]}"
+        fi
         return 0
     fi
     log_info "Updating via ${PKG_MGR}..."
-    $SUDO "${refresh[@]}" && $SUDO "${upgrade[@]}"
+    $SUDO "${refresh[@]}" || return
+    local rc=0
+    $SUDO "${upgrade[@]}" || rc=$?
+    if (( rc && ${#recover[@]} )) && _dpkg_interrupted; then
+        log_warn "An earlier dpkg run stopped half way -- finishing it, then upgrading again"
+        rc=0
+        { $SUDO "${recover[@]}" && $SUDO "${upgrade[@]}"; } || rc=$?
+    fi
+    return "$rc"
 }
 alias sys-update='sys_update'
 alias sup='sys_update'

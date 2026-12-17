@@ -93,6 +93,28 @@ run "apt upgrade installs new packages, removes none" "OS_FAMILY=debian OS_ID=ub
 run "every apt-get of the daily run waits for a busy lock" "OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04" \
     'out=$(sys_update -n; sys_update -n -y; clean_up_disk -n)
      (( $(grep -c "apt-get" <<< "$out") == 6 && $(grep -c "DPkg::Lock::Timeout=600" <<< "$out") == 6 ))'
+# Stand-ins on PATH (so `env apt-get` finds them too) for sudo, apt-get and dpkg, logging
+# each call to $STUB/calls. Like the real one, apt-get refuses to upgrade while dpkg's
+# journal holds an entry; dpkg (--configure -a) empties it.
+BIN=$(mktemp -d)
+trap 'rm -rf "$BIN"' EXIT
+printf '%s\n' '#!/bin/sh' 'exec "$@"' > "$BIN/sudo"
+printf '%s\n' '#!/bin/sh' 'echo "apt-get $*" >> "$STUB/calls"' \
+    'case " $* " in *" upgrade "*) [ -z "$(ls "$DPKG_ADMIN_DIR/updates")" ] || exit 100; exit "${UPGRADE_RC:-0}" ;; esac' > "$BIN/apt-get"
+printf '%s\n' '#!/bin/sh' 'echo "dpkg $*" >> "$STUB/calls"' 'rm -f "$DPKG_ADMIN_DIR"/updates/*' > "$BIN/dpkg"
+chmod +x "$BIN"/*
+APT_HOST="OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04"
+STUBS='STUB=$(mktemp -d -p '"$BIN"'); mkdir "$STUB/updates"; export STUB DPKG_ADMIN_DIR=$STUB PATH='"$BIN"':$PATH'
+# A disk that filled up half way through an upgrade leaves dpkg's journal behind, and apt
+# then refuses every later run until a person finishes it. Unattended, so no conffile
+# question may stop it either.
+run "a dpkg run cut off half way is finished, then the upgrade runs once more" "$APT_HOST" \
+    "$STUBS"'; touch "$STUB/updates/0001"; sys_update -y >/dev/null 2>&1
+     grep -qx "dpkg --force-confdef --force-confold --configure -a" "$STUB/calls" &&
+     (( $(grep -c " upgrade " "$STUB/calls") == 2 ))'
+run "any other failed upgrade is neither repaired nor retried, and its exit code stands" "$APT_HOST" \
+    "$STUBS"'; export UPGRADE_RC=7; rc=0; sys_update -y >/dev/null 2>&1 || rc=$?
+     (( rc == 7 )) && ! grep -q "^dpkg" "$STUB/calls" && (( $(grep -c " upgrade " "$STUB/calls") == 1 ))'
 # What is left unpatched matters most when the upgrade failed, and the timer must still see the failure
 run "sys_maintain reports patch status even after a failed update" - \
     'sys_update() { return 3; }; sys_patch_status() { echo reported; }; rc=0; out=$(sys_maintain -y) || rc=$?; (( rc == 3 )) && grep -q reported <<< "$out"'

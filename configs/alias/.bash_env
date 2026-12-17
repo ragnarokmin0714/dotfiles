@@ -107,6 +107,9 @@ DOTFILES_LOG_DIR="${DOTFILES_LOG_DIR:-/var/log/dotfiles}"
 #                          (a reboot due). On tmpfs, so the reboot that settles it also
 #                          clears it.
 DOTFILES_RUN_DIR="${DOTFILES_RUN_DIR:-/run/dotfiles}"
+# @const DPKG_ADMIN_DIR    dpkg's state. An entry in its updates/ journal after a run
+#                          means that run stopped half way (a full disk, a power cut).
+DPKG_ADMIN_DIR="${DPKG_ADMIN_DIR:-/var/lib/dpkg}"
 
 # ##############################################################################
 # @section Defaults
