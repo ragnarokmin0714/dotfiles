@@ -565,13 +565,30 @@ alias sps='sys_patch_status'
 # @description sys_update, then clean_up_disk (.bash_disk), with the same flags, then
 #              sys_patch_status -- even after a failure, since what is left unpatched
 #              matters most then. Exit status is the update's and cleanup's.
+#              With less than SYS_UPDATE_MIN_FREE_GB free on / or /var it cleans up
+#              first, and if that is not enough it skips the upgrade and fails: a disk
+#              that fills half way through leaves packages half installed.
 #              /usr/local/sbin/sys-maint.sh runs `sys_maintain -y` from a daily timer.
 # @param -y | --yes      flag  Fully non-interactive
 # @param -n | --dry-run  flag  Show what would run, change nothing
 # @example sys-maint -n
 sys_maintain() {
-    local rc=0
-    sys_update "$@" && clean_up_disk "$@" || rc=$?
+    local rc=0 dry=0 arg
+    for arg in "$@"; do
+        if [[ "$arg" == -n || "$arg" == --dry-run ]]; then dry=1; fi
+    done
+    if ! _disk_room "$SYS_UPDATE_MIN_FREE_GB" / /var; then
+        log_warn "Low on space -- cleaning up before the upgrade"
+        clean_up_disk "$@" || :   # logs its own failures; the room is what counts
+        # A dry run frees nothing: a second look would only repeat the first
+        if (( ! dry )) && ! _disk_room "$SYS_UPDATE_MIN_FREE_GB" / /var; then
+            log_err "Upgrade skipped: not enough room to finish it -- free some (disk_usage_top /, clean_home_caches) or grow the disk (disk_grow)"
+            rc=1
+        fi
+    fi
+    if (( ! rc )); then
+        sys_update "$@" && clean_up_disk "$@" || rc=$?
+    fi
     sys_patch_status "$@"
     return "$rc"
 }
@@ -701,18 +718,17 @@ _osu_reboot_pending() {
 # @description Internal: what would stop a release upgrade, then the distro's notes.
 # @returns 0 nothing in the way; 1 something to fix first
 _osu_check() {
-    local rc=0 free_gb hook
+    local rc=0 hook
     log_head "Release upgrade: ${OS_ID} ${OS_VERSION}"
     if _osu_reboot_pending; then
         log_err "A reboot is pending -- reboot first, so the upgrade starts from the running system"
         rc=1
     fi
-    free_gb=$(df -BG --output=avail / 2>/dev/null | tail -1 | tr -dc '0-9')
-    if (( ${free_gb:-0} < OS_UPGRADE_MIN_FREE_GB )); then
-        log_err "Only ${free_gb:-?} GB free on / (want ${OS_UPGRADE_MIN_FREE_GB}) -- clean_up_disk or disk_grow first"
-        rc=1
+    if _disk_room "$OS_UPGRADE_MIN_FREE_GB" / /var; then
+        log_ok "At least ${OS_UPGRADE_MIN_FREE_GB}G free on / and /var"
     else
-        log_ok "${free_gb} GB free on /"
+        log_err "Not enough room for a release upgrade -- clean_up_disk or disk_grow first"
+        rc=1
     fi
     if [[ -n "${SSH_CONNECTION:-}" && -z "${TMUX:-}${STY:-}" ]]; then
         log_warn "Over SSH without tmux/screen: a dropped connection can stop the upgrade half way"

@@ -178,6 +178,26 @@ disk_usage_top() {
 alias disk-usage-top='disk_usage_top'
 alias dut='disk_usage_top'
 
+# @name _disk_room
+# @description Internal: succeed when the filesystem of each path has at least $1 GB
+#              free; warn for each one that has less. Paths on one filesystem count
+#              once. For work that must not run out of room half way: sys_maintain's
+#              upgrade, os_upgrade.
+# @param $1      int     GB wanted
+# @param $2...   string  Paths whose filesystems must have it
+# @example _disk_room 5 / /var
+_disk_room() {
+    local gb="$1" short=0 avail mount
+    shift
+    while read -r avail mount; do
+        if (( avail < gb * 1073741824 )); then
+            log_warn "Only $(_chc_human "$avail") free on ${mount} (want ${gb}G)"
+            short=1
+        fi
+    done < <(df -P -B1 "$@" 2>/dev/null | awk 'NR > 1 && !seen[$6]++ { print $4, $6 }')
+    return "$short"
+}
+
 # @name clean_up_disk
 # @description Free disk space from regenerable caches: npm and pnpm caches (when
 #              installed), the package manager cache, unused dependencies and old
@@ -486,8 +506,9 @@ disk_grow() {
 alias disk-grow='disk_grow'
 alias dg='disk_grow'
 # @name _chc_size / _chc_human / _chc_safe / _chc_foreign / _chc_add
-# @description Internal helpers of clean_home_caches. _chc_add appends to the caller's
-#              plan arrays (bash's dynamic scope: they are clean_home_caches' locals).
+# @description Internal helpers of clean_home_caches (_disk_room shows sizes with
+#              _chc_human too). _chc_add appends to the caller's plan arrays (bash's
+#              dynamic scope: they are clean_home_caches' locals).
 _chc_size() { [[ -e "$1" ]] && du -sb "$1" 2>/dev/null | cut -f1 || echo 0; }
 _chc_human() {
     local b="${1:-0}"

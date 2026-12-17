@@ -117,7 +117,22 @@ run "any other failed upgrade is neither repaired nor retried, and its exit code
      (( rc == 7 )) && ! grep -q "^dpkg" "$STUB/calls" && (( $(grep -c " upgrade " "$STUB/calls") == 1 ))'
 # What is left unpatched matters most when the upgrade failed, and the timer must still see the failure
 run "sys_maintain reports patch status even after a failed update" - \
-    'sys_update() { return 3; }; sys_patch_status() { echo reported; }; rc=0; out=$(sys_maintain -y) || rc=$?; (( rc == 3 )) && grep -q reported <<< "$out"'
+    '_disk_room() { :; }; sys_update() { return 3; }; sys_patch_status() { echo reported; }; rc=0; out=$(sys_maintain -y) || rc=$?; (( rc == 3 )) && grep -q reported <<< "$out"'
+# A disk that fills half way through an upgrade leaves packages half installed: short of
+# room, the daily run cleans up first, and upgrades only if that freed enough -- else it
+# fails, so the timer shows it (and still reports what stays unpatched).
+MAINT_STUBS='clean_up_disk() { echo cleaned; }; sys_update() { echo "updated $*"; }; sys_patch_status() { echo reported; }'
+run "short of room even after cleanup, the upgrade is skipped and the run fails" - \
+    "$MAINT_STUBS"'; _disk_room() { return 1; }; rc=0; out=$(sys_maintain -y 2>&1) || rc=$?
+     (( rc == 1 )) && grep -q cleaned <<< "$out" && ! grep -q updated <<< "$out" &&
+     grep -q "Upgrade skipped" <<< "$out" && grep -q reported <<< "$out"'
+run "a cleanup that frees enough lets the upgrade run" - \
+    "$MAINT_STUBS"'; n=0; _disk_room() { (( ++n > 1 )); }; out=$(sys_maintain -y 2>&1)
+     grep -q cleaned <<< "$out" && grep -q "updated -y" <<< "$out"'
+run "a dry run short of room still shows the upgrade" - \
+    "$MAINT_STUBS"'; _disk_room() { return 1; }; out=$(sys_maintain -n 2>&1); grep -q "updated -n" <<< "$out"'
+run "_disk_room names each filesystem short of room once" - \
+    'out=$(_disk_room 999999 / / 2>&1) && exit 1; (( $(grep -c "free on /" <<< "$out") == 1 )) && [[ -z "$(_disk_room 0 / 2>&1)" ]]'
 # A VM resumed from a pause keeps "NTP synchronized" with its clock hours behind: only an
 # outside reference shows it, and an empty answer must never read as a skew (date -d "" is
 # midnight today).
