@@ -10,7 +10,9 @@
 #        radioselect / multiselect): no hand-rolled `read -p` prompts elsewhere;
 #      - root commands go through $SUDO, never a literal `sudo`, so they also run
 #        where sudo is absent and as root;
-#      - every deploy module declares @desc and @order and starts through lib/core.sh.
+#      - every deploy module declares @desc and @order and starts through lib/core.sh;
+#      - Claude agents and commands sit in their own directory: Claude Code skips an
+#        agent file without a name, so a swapped pair fails without a message.
 #
 # USAGE: bash tests/lint.sh        (no root needed)
 # EXIT:  0 clean, 1 at least one finding
@@ -76,6 +78,17 @@ for m in modules/*/main.sh; do
     grep -q '^# @desc ' "$m" && grep -q '^# @order ' "$m" \
         && grep -q 'lib/core.sh' "$m" && ok "$m header" \
         || bad "$m: needs '# @desc', '# @order' and to source lib/core.sh"
+done
+
+# Front matter keys tell the two apart: an agent has a name (its file name), and a
+# command has neither name nor tools.
+front_matter() { awk 'NR == 1 && /^---$/ { inside = 1; next } /^---$/ { exit } inside' "$1"; }
+for f in configs/claude/agents/*.md; do
+    n="$(basename "$f" .md)"
+    if front_matter "$f" | grep -qx "name: $n"; then ok "$f is an agent"; else bad "$f: an agent needs 'name: $n'"; fi
+done
+for f in configs/claude/commands/*.md; do
+    if front_matter "$f" | grep -qE '^(name|tools):'; then bad "$f: an agent definition in commands/"; else ok "$f is a command"; fi
 done
 
 echo ""
