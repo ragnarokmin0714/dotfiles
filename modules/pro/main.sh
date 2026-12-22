@@ -33,6 +33,8 @@ if [[ "$attached" == true ]]; then
     log_ok "Already attached to Ubuntu Pro"
 else
     df_is_dry || ui_tty || die "Attaching needs a person to confirm a code in a browser -- run it from a terminal: dotfiles pro"
+    # pro prints the address in plain text between its other lines, where it is easy to miss.
+    df_is_dry || log_banner "Open https://ubuntu.com/pro/attach in a browser and enter the code below"
     df_run pro attach --no-auto-enable
 fi
 
