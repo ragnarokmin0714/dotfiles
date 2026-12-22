@@ -369,6 +369,13 @@ alias fm='free_mem'
 # --- System updates ---
 # =========================
 
+# @name _dpkg_interrupted
+# @description Internal: succeed when dpkg's journal holds an entry. After a failed apt
+#              run that means a dpkg run stopped half way, and apt refuses everything
+#              until `dpkg --configure -a` finishes it. A dpkg still running has one
+#              too, so ask only after apt has failed: apt waited for the lock first.
+_dpkg_interrupted() { compgen -G "$DPKG_ADMIN_DIR/updates/[0-9]*" >/dev/null; }
+
 # @name sys_update
 # @description Refresh the package index and upgrade every package (PKG_MGR). Without
 #              -y the package manager asks its own question; with -y nothing asks --
@@ -377,7 +384,11 @@ alias fm='free_mem'
 #              conffile prompt would hang it). On apt the default is
 #              `upgrade --with-new-pkgs`: a kernel security fix arrives as a new
 #              package (linux-image-<next ABI>), which a plain upgrade keeps back.
-#              It still removes nothing -- that takes -f.
+#              It still removes nothing -- that takes -f. apt-get waits up to
+#              APT_LOCK_TIMEOUT seconds for another apt or dpkg run to finish
+#              (unattended-upgrades), instead of failing at once on its lock. When the
+#              upgrade fails because an earlier dpkg run stopped half way, it runs
+#              `dpkg --configure -a` to finish that one and upgrades once more.
 # @param -y | --yes      flag  Fully non-interactive
 # @param -n | --dry-run  flag  Print the commands, run nothing
 # @param -f | --full     flag  apt: full-upgrade, which may also remove packages to
@@ -397,15 +408,19 @@ sys_update() {
         shift
     done
 
-    local -a refresh upgrade
+    local -a refresh upgrade recover=()
     case "$PKG_MGR" in
         apt)
-            local -a verb=(upgrade --with-new-pkgs)
+            local -a verb=(upgrade --with-new-pkgs) lock_wait=(-o "DPkg::Lock::Timeout=${APT_LOCK_TIMEOUT}")
             (( full )) && verb=(full-upgrade)
-            refresh=(apt-get update)
-            upgrade=(apt-get "${verb[@]}")
-            (( yes )) && upgrade=(env DEBIAN_FRONTEND=noninteractive apt-get -y
-                -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "${verb[@]}")
+            refresh=(apt-get update "${lock_wait[@]}")
+            upgrade=(apt-get "${verb[@]}" "${lock_wait[@]}")
+            recover=(dpkg --configure -a)
+            if (( yes )); then
+                upgrade=(env DEBIAN_FRONTEND=noninteractive apt-get -y
+                    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "${verb[@]}" "${lock_wait[@]}")
+                recover=(env DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a)
+            fi
             ;;
         dnf)
             refresh=(dnf makecache)
@@ -418,10 +433,22 @@ sys_update() {
     if (( dry )); then
         log_info "Dry run -- would run:"
         printf '  %s\n' "${SUDO:+$SUDO }${refresh[*]}" "${SUDO:+$SUDO }${upgrade[*]}"
+        if (( ${#recover[@]} )) && _dpkg_interrupted; then
+            log_info "dpkg's journal is not empty; if the upgrade fails on it, then:"
+            printf '  %s\n' "${SUDO:+$SUDO }${recover[*]}" "${SUDO:+$SUDO }${upgrade[*]}"
+        fi
         return 0
     fi
     log_info "Updating via ${PKG_MGR}..."
-    $SUDO "${refresh[@]}" && $SUDO "${upgrade[@]}"
+    $SUDO "${refresh[@]}" || return
+    local rc=0
+    $SUDO "${upgrade[@]}" || rc=$?
+    if (( rc && ${#recover[@]} )) && _dpkg_interrupted; then
+        log_warn "An earlier dpkg run stopped half way -- finishing it, then upgrading again"
+        rc=0
+        { $SUDO "${recover[@]}" && $SUDO "${upgrade[@]}"; } || rc=$?
+    fi
+    return "$rc"
 }
 alias sys-update='sys_update'
 alias sup='sys_update'
@@ -538,13 +565,30 @@ alias sps='sys_patch_status'
 # @description sys_update, then clean_up_disk (.bash_disk), with the same flags, then
 #              sys_patch_status -- even after a failure, since what is left unpatched
 #              matters most then. Exit status is the update's and cleanup's.
+#              With less than SYS_UPDATE_MIN_FREE_GB free on / or /var it cleans up
+#              first, and if that is not enough it skips the upgrade and fails: a disk
+#              that fills half way through leaves packages half installed.
 #              /usr/local/sbin/sys-maint.sh runs `sys_maintain -y` from a daily timer.
 # @param -y | --yes      flag  Fully non-interactive
 # @param -n | --dry-run  flag  Show what would run, change nothing
 # @example sys-maint -n
 sys_maintain() {
-    local rc=0
-    sys_update "$@" && clean_up_disk "$@" || rc=$?
+    local rc=0 dry=0 arg
+    for arg in "$@"; do
+        if [[ "$arg" == -n || "$arg" == --dry-run ]]; then dry=1; fi
+    done
+    if ! _disk_room "$SYS_UPDATE_MIN_FREE_GB" / /var; then
+        log_warn "Low on space -- cleaning up before the upgrade"
+        clean_up_disk "$@" || :   # logs its own failures; the room is what counts
+        # A dry run frees nothing: a second look would only repeat the first
+        if (( ! dry )) && ! _disk_room "$SYS_UPDATE_MIN_FREE_GB" / /var; then
+            log_err "Upgrade skipped: not enough room to finish it -- free some (disk_usage_top /, clean_home_caches) or grow the disk (disk_grow)"
+            rc=1
+        fi
+    fi
+    if (( ! rc )); then
+        sys_update "$@" && clean_up_disk "$@" || rc=$?
+    fi
     sys_patch_status "$@"
     return "$rc"
 }
@@ -674,18 +718,17 @@ _osu_reboot_pending() {
 # @description Internal: what would stop a release upgrade, then the distro's notes.
 # @returns 0 nothing in the way; 1 something to fix first
 _osu_check() {
-    local rc=0 free_gb hook
+    local rc=0 hook
     log_head "Release upgrade: ${OS_ID} ${OS_VERSION}"
     if _osu_reboot_pending; then
         log_err "A reboot is pending -- reboot first, so the upgrade starts from the running system"
         rc=1
     fi
-    free_gb=$(df -BG --output=avail / 2>/dev/null | tail -1 | tr -dc '0-9')
-    if (( ${free_gb:-0} < OS_UPGRADE_MIN_FREE_GB )); then
-        log_err "Only ${free_gb:-?} GB free on / (want ${OS_UPGRADE_MIN_FREE_GB}) -- clean_up_disk or disk_grow first"
-        rc=1
+    if _disk_room "$OS_UPGRADE_MIN_FREE_GB" / /var; then
+        log_ok "At least ${OS_UPGRADE_MIN_FREE_GB}G free on / and /var"
     else
-        log_ok "${free_gb} GB free on /"
+        log_err "Not enough room for a release upgrade -- clean_up_disk or disk_grow first"
+        rc=1
     fi
     if [[ -n "${SSH_CONNECTION:-}" && -z "${TMUX:-}${STY:-}" ]]; then
         log_warn "Over SSH without tmux/screen: a dropped connection can stop the upgrade half way"

@@ -88,9 +88,51 @@ run "sys_update -n prints, runs nothing" - 'sys_update -n | grep -q "upgrade"'
 # A kernel security fix is a new package (linux-image-<next ABI>): plain upgrade keeps it back
 run "apt upgrade installs new packages, removes none" "OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04" \
     'out=$(sys_update -n); grep -q "apt-get upgrade --with-new-pkgs" <<< "$out" && ! grep -q full-upgrade <<< "$out"'
+# unattended-upgrades holds the dpkg lock for minutes; failing on it cost a whole day's
+# run (2026-12-12). Every apt-get of the daily run waits for it instead.
+run "every apt-get of the daily run waits for a busy lock" "OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04" \
+    'out=$(sys_update -n; sys_update -n -y; clean_up_disk -n)
+     (( $(grep -c "apt-get" <<< "$out") == 6 && $(grep -c "DPkg::Lock::Timeout=600" <<< "$out") == 6 ))'
+# Stand-ins on PATH (so `env apt-get` finds them too) for sudo, apt-get and dpkg, logging
+# each call to $STUB/calls. Like the real one, apt-get refuses to upgrade while dpkg's
+# journal holds an entry; dpkg (--configure -a) empties it.
+BIN=$(mktemp -d)
+trap 'rm -rf "$BIN"' EXIT
+printf '%s\n' '#!/bin/sh' 'exec "$@"' > "$BIN/sudo"
+printf '%s\n' '#!/bin/sh' 'echo "apt-get $*" >> "$STUB/calls"' \
+    'case " $* " in *" upgrade "*) [ -z "$(ls "$DPKG_ADMIN_DIR/updates")" ] || exit 100; exit "${UPGRADE_RC:-0}" ;; esac' > "$BIN/apt-get"
+printf '%s\n' '#!/bin/sh' 'echo "dpkg $*" >> "$STUB/calls"' 'rm -f "$DPKG_ADMIN_DIR"/updates/*' > "$BIN/dpkg"
+chmod +x "$BIN"/*
+APT_HOST="OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04"
+STUBS='STUB=$(mktemp -d -p '"$BIN"'); mkdir "$STUB/updates"; export STUB DPKG_ADMIN_DIR=$STUB PATH='"$BIN"':$PATH'
+# A disk that filled up half way through an upgrade leaves dpkg's journal behind, and apt
+# then refuses every later run until a person finishes it. Unattended, so no conffile
+# question may stop it either.
+run "a dpkg run cut off half way is finished, then the upgrade runs once more" "$APT_HOST" \
+    "$STUBS"'; touch "$STUB/updates/0001"; sys_update -y >/dev/null 2>&1
+     grep -qx "dpkg --force-confdef --force-confold --configure -a" "$STUB/calls" &&
+     (( $(grep -c " upgrade " "$STUB/calls") == 2 ))'
+run "any other failed upgrade is neither repaired nor retried, and its exit code stands" "$APT_HOST" \
+    "$STUBS"'; export UPGRADE_RC=7; rc=0; sys_update -y >/dev/null 2>&1 || rc=$?
+     (( rc == 7 )) && ! grep -q "^dpkg" "$STUB/calls" && (( $(grep -c " upgrade " "$STUB/calls") == 1 ))'
 # What is left unpatched matters most when the upgrade failed, and the timer must still see the failure
 run "sys_maintain reports patch status even after a failed update" - \
-    'sys_update() { return 3; }; sys_patch_status() { echo reported; }; rc=0; out=$(sys_maintain -y) || rc=$?; (( rc == 3 )) && grep -q reported <<< "$out"'
+    '_disk_room() { :; }; sys_update() { return 3; }; sys_patch_status() { echo reported; }; rc=0; out=$(sys_maintain -y) || rc=$?; (( rc == 3 )) && grep -q reported <<< "$out"'
+# A disk that fills half way through an upgrade leaves packages half installed: short of
+# room, the daily run cleans up first, and upgrades only if that freed enough -- else it
+# fails, so the timer shows it (and still reports what stays unpatched).
+MAINT_STUBS='clean_up_disk() { echo cleaned; }; sys_update() { echo "updated $*"; }; sys_patch_status() { echo reported; }'
+run "short of room even after cleanup, the upgrade is skipped and the run fails" - \
+    "$MAINT_STUBS"'; _disk_room() { return 1; }; rc=0; out=$(sys_maintain -y 2>&1) || rc=$?
+     (( rc == 1 )) && grep -q cleaned <<< "$out" && ! grep -q updated <<< "$out" &&
+     grep -q "Upgrade skipped" <<< "$out" && grep -q reported <<< "$out"'
+run "a cleanup that frees enough lets the upgrade run" - \
+    "$MAINT_STUBS"'; n=0; _disk_room() { (( ++n > 1 )); }; out=$(sys_maintain -y 2>&1)
+     grep -q cleaned <<< "$out" && grep -q "updated -y" <<< "$out"'
+run "a dry run short of room still shows the upgrade" - \
+    "$MAINT_STUBS"'; _disk_room() { return 1; }; out=$(sys_maintain -n 2>&1); grep -q "updated -n" <<< "$out"'
+run "_disk_room names each filesystem short of room once" - \
+    'out=$(_disk_room 999999 / / 2>&1) && exit 1; (( $(grep -c "free on /" <<< "$out") == 1 )) && [[ -z "$(_disk_room 0 / 2>&1)" ]]'
 # A VM resumed from a pause keeps "NTP synchronized" with its clock hours behind: only an
 # outside reference shows it, and an empty answer must never read as a skew (date -d "" is
 # midnight today).

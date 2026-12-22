@@ -107,6 +107,9 @@ DOTFILES_LOG_DIR="${DOTFILES_LOG_DIR:-/var/log/dotfiles}"
 #                          (a reboot due). On tmpfs, so the reboot that settles it also
 #                          clears it.
 DOTFILES_RUN_DIR="${DOTFILES_RUN_DIR:-/run/dotfiles}"
+# @const DPKG_ADMIN_DIR    dpkg's state. An entry in its updates/ journal after a run
+#                          means that run stopped half way (a full disk, a power cut).
+DPKG_ADMIN_DIR="${DPKG_ADMIN_DIR:-/var/lib/dpkg}"
 
 # ##############################################################################
 # @section Defaults
@@ -127,6 +130,15 @@ CLOCK_CHECK_URL="${CLOCK_CHECK_URL:-http://www.google.com/}"
 CLOCK_MAX_SKEW="${CLOCK_MAX_SKEW:-30}"
 # @const DISK_ALERT_PCT   Use (%) at which sys_alerts names a local filesystem.
 DISK_ALERT_PCT="${DISK_ALERT_PCT:-85}"
+# @const APT_LOCK_TIMEOUT  Seconds sys_update and clean_up_disk let apt-get wait for
+#                          another apt or dpkg run (unattended-upgrades) to finish,
+#                          instead of failing at once on its lock.
+APT_LOCK_TIMEOUT="${APT_LOCK_TIMEOUT:-600}"
+# @const SYS_UPDATE_MIN_FREE_GB  Free space sys_maintain wants on / and /var before it
+#                                upgrades. Below it, it cleans up first and, if that
+#                                is not enough, skips the upgrade: a disk that fills
+#                                half way through leaves packages half installed.
+SYS_UPDATE_MIN_FREE_GB="${SYS_UPDATE_MIN_FREE_GB:-2}"
 
 # @const GIT_REMOTE       Remote the git helpers push to and fetch from.
 GIT_REMOTE="${GIT_REMOTE:-origin}"
@@ -212,7 +224,7 @@ HEADLESS_SCREEN="${HEADLESS_SCREEN:-1920x1080x24}"
 # @const OS_UPGRADE_BACKUP_DIR   Where os_upgrade keeps /etc and the list of packages
 #                                installed by hand, before a release upgrade.
 OS_UPGRADE_BACKUP_DIR="${OS_UPGRADE_BACKUP_DIR:-/var/backups/os-upgrade}"
-# @const OS_UPGRADE_MIN_FREE_GB  Free space on / that os_upgrade asks for before it
+# @const OS_UPGRADE_MIN_FREE_GB  Free space on / and /var that os_upgrade asks for before it
 #                                starts: a release upgrade downloads and unpacks
 #                                most of the system at once.
 OS_UPGRADE_MIN_FREE_GB="${OS_UPGRADE_MIN_FREE_GB:-5}"
