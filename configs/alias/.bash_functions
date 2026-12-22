@@ -453,6 +453,17 @@ sys_update() {
 alias sys-update='sys_update'
 alias sup='sys_update'
 
+# @name pro_services
+# @description The Ubuntu Pro services enabled on this host, one per line; nothing when
+#              it is not attached. Needs pro and jq, no root and no network.
+# @returns 0, or 1 when pro does not answer
+# @example pro_services | grep -qx esm-apps
+pro_services() {
+    local json
+    json=$(pro api u.pro.status.enabled_services.v1 2>/dev/null) || return 1
+    jq -r '.data.attributes.enabled_services[].name' <<< "$json"
+}
+
 # @name sys_patch_status
 # @description What installing updates has not finished yet: a pending reboot (new
 #              kernel or core libraries not running), services still running
@@ -548,10 +559,12 @@ sys_patch_status() {
         log_ok "Every CVE with a released fix is patched"
         return 0
     fi
-    local origin cves pkgs
+    # With the service on, an esm fix is an ordinary pending update, not a missing source.
+    local origin cves pkgs enabled
+    enabled=$(pro_services) || enabled=""
     while IFS=$'\t' read -r origin cves pkgs; do
-        if [[ $origin == esm-* ]]; then
-            log_warn "${cves} CVE(s) fixed in ${origin}, not installed (${pkgs} packages) -- needs Ubuntu Pro: pro attach"
+        if [[ $origin == esm-* ]] && ! grep -qx "$origin" <<< "$enabled"; then
+            log_warn "${cves} CVE(s) fixed in ${origin}, not installed (${pkgs} packages) -- needs Ubuntu Pro: dotfiles pro"
         else
             log_warn "${cves} CVE(s) fixed in ${origin}, not installed (${pkgs} packages)"
         fi

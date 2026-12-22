@@ -32,12 +32,12 @@ jobs:
     steps:
       # git before checkout, so the workspace is a real repository (the git helpers
       # are tested against it); logrotate and sudo (visudo) let the deploy suite run
-      # those validators instead of skipping them.
+      # those validators instead of skipping them; jq lets the Ubuntu Pro checks run.
       - name: Tools the tests use
         run: |
           if command -v apt-get >/dev/null; then
             apt-get update -qq
-            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git logrotate sudo file iproute2 >/dev/null
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git logrotate sudo file iproute2 jq >/dev/null
           else
             dnf install -y -q git sudo tar findutils file iproute procps-ng
             dnf install -y -q logrotate || echo "logrotate unavailable here -- its check will be skipped"

@@ -12,8 +12,11 @@
 #   - host-owned files survive (.bash_local) and dropped files are removed;
 #   - a hand-broken managed block stops the deploy instead of eating the file;
 #   - a file failing validation is never installed;
-#   - every module's plan runs on both families (dry run, OS_FAMILY preset).
-# Works as root (CI containers) or not: --root runs no commands either way.
+#   - every module's plan runs on both families (dry run, OS_FAMILY preset);
+#   - the pro module attaches only with a person there, and never claims a fix source
+#     that is not on.
+# Works as root (CI containers) or not: --root runs no commands either way, and the pro
+# checks, which do run, find stand-ins for pro and apt first on PATH.
 #
 # USAGE: bash tests/deploy.sh
 # EXIT:  0 all passed, 1 any failed
@@ -208,6 +211,67 @@ for fam in "debian ubuntu 22.04" "debian ubuntu 20.04" "rhel rocky 9.4" "rhel rh
     fi
 done
 check "a dry run writes nothing, even into its sandbox" test -z "$(find "$D" -type f)"
+
+# --- 6. Ubuntu Pro: only what is missing, only with a person there -----------------------------
+echo ""
+echo "== ubuntu pro =="
+# The stand-in pro keeps its state in $PRO: a file "attached", and one per enabled
+# service. PRO_BROKEN=1 makes `enable` claim success and enable nothing.
+export PRO="$TMP/pro"
+mkdir -p "$PRO/bin"
+cat > "$PRO/bin/pro" <<'EOF'
+#!/bin/sh
+case "$*" in
+    *is_attached*)      [ -e "$PRO/attached" ] && a=true || a=false
+                        echo "{\"data\":{\"attributes\":{\"is_attached\":$a}}}" ;;
+    *enabled_services*) l=""; for s in esm-apps esm-infra; do [ -e "$PRO/$s" ] && l="$l${l:+,}{\"name\":\"$s\"}"; done
+                        echo "{\"data\":{\"attributes\":{\"enabled_services\":[$l]}}}" ;;
+    attach*)            echo "$*" >> "$PRO/calls"; touch "$PRO/attached" ;;
+    enable*)            echo "$*" >> "$PRO/calls"; for s; do :; done; [ -n "$PRO_BROKEN" ] || touch "$PRO/$s" ;;
+esac
+EOF
+printf '#!/bin/sh\nexit 0\n' > "$PRO/bin/apt-get"
+chmod +x "$PRO/bin"/*
+# pro_run <install.sh option...>: the pro module on an "Ubuntu 24.04", no terminal
+pro_run() {
+    PATH="$PRO/bin:$PATH" DOTFILES_LOG_FILE="$PRO/log" OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04 \
+        "${as_root[@]}" bash "$ROOT/install.sh" "$@" pro 2>&1 </dev/null
+}
+pro_state() { rm -f "$PRO"/{attached,esm-apps,esm-infra,calls}; (( $# == 0 )) || (cd "$PRO" && touch "$@"); }
+as_root=()
+if ! command -v jq >/dev/null || ! command -v dpkg-query >/dev/null; then
+    skip "ubuntu pro: needs jq and dpkg-query"
+else
+    pro_state
+    out=$(pro_run -n)
+    check "a new host: the plan attaches, with none of Pro's default services" grep -q 'pro attach --no-auto-enable$' <<< "$out"
+    check "...then enables both esm services" test "$(grep -c 'pro enable --assume-yes esm-' <<< "$out")" = 2
+    pro_state attached esm-infra
+    out=$(pro_run -n)
+    check "an attached host is not attached again (that would fail)" test "$(grep -c 'pro attach' <<< "$out")" = 0
+    check "...and only the service that is off is enabled" test "$(grep -o 'pro enable .*' <<< "$out")" = "pro enable --assume-yes esm-apps"
+
+    # Real runs need root: we are it (CI), or fakeroot makes the module think so.
+    if (( EUID != 0 )); then as_root=(fakeroot); fi
+    if (( EUID != 0 )) && ! command -v fakeroot >/dev/null; then
+        skip "ubuntu pro, real runs: not root, and no fakeroot"
+    else
+        # attach waits minutes for a browser; from cron or ssh nobody would ever answer
+        pro_state
+        if out=$(pro_run -y); then bad "attaching with no terminal is refused"; else ok "attaching with no terminal is refused"; fi
+        check "...before pro is asked to attach" test ! -e "$PRO/calls" -a -n "$(grep 'from a terminal' <<< "$out")"
+        pro_state attached
+        if pro_run -y >/dev/null; then ok "an attached host gets its services without a terminal"; else bad "an attached host gets its services without a terminal"; fi
+        check "...both of them" test -e "$PRO/esm-apps" -a -e "$PRO/esm-infra"
+        rm -f "$PRO/calls"
+        pro_run -y >/dev/null
+        check "a second run asks pro for nothing" test ! -e "$PRO/calls"
+        # Otherwise the host looks covered while its universe packages stay unpatched
+        pro_state attached
+        if out=$(PRO_BROKEN=1 pro_run -y); then bad "a service still off afterwards fails the run"; else ok "a service still off afterwards fails the run"; fi
+        check "...and is named" grep -q 'esm-apps is still off' <<< "$out"
+    fi
+fi
 
 echo ""
 echo "Assertions: ${pass} passed, ${fail} failed, ${skip} skipped"

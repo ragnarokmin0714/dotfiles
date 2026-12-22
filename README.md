@@ -71,6 +71,7 @@ install.sh [options] [module...]     no module: pick from a menu
 | `node` | nvm + Node (LTS) + pnpm for the deploy user | ✔ |
 | `python` | python3, pip, venv | ✔ |
 | `go` | Go from go.dev, SHA-256 verified | ✔ |
+| `pro` | Ubuntu Pro: attaches the host with a code you confirm in a browser (no token stored) and enables `esm-apps` + `esm-infra`, the security fixes for universe packages; the daily `sys-maint` installs them | manual |
 | `devtest` | development and test tools (`SYS_DEVTEST`: xvfb, xauth) for GUI tests on hosts with no screen; Xvfb only ever runs through `headless`, locked down | manual |
 | `sudo` | NOPASSWD rules for the deploy user — includes root-equivalent grants, read the template | manual |
 | `postgres` / `mysql` / `redis` | servers, plus `DB_NAME` / `DB_USER` (password from `config.local.sh`) | manual |

@@ -152,6 +152,22 @@ run "sys_alerts names a failed unit and points at its log" - "$QUIET"'; _systemd
 run "sys_alerts names a timer that is not running" - "$QUIET"'; _systemd_booted() { :; }; touch "$d/dotfiles-sys-maint.timer"
      systemctl() { [[ $1 == is-active ]] && echo inactive; return 0; }
      out=$(sys_alerts); grep -q "dotfiles-sys-maint.timer is not running" <<< "$out"'
+# "Needs Ubuntu Pro" on a host that has it sends its owner to attach again, when all that
+# is missing is the next upgrade. PKG_MGR=- and the curl stub keep the other checks quiet.
+PRO='PKG_MGR=-; curl() { return 7; }
+     pro() { case "$2" in
+         *cves*) echo "{\"result\":\"success\",\"data\":{\"attributes\":{\"packages\":{\"ffmpeg\":{\"cves\":[{\"name\":\"CVE-1\",\"fix_origin\":\"esm-apps\"}]}}}}}" ;;
+         *)      echo "{\"data\":{\"attributes\":{\"enabled_services\":[$ON]}}}" ;;
+     esac; }'
+if command -v jq >/dev/null; then
+    run "sps: an esm fix without Pro says how to get it" - \
+        "$PRO"'; ON=""; out=$(sys_patch_status); grep -q "1 CVE(s) fixed in esm-apps.*needs Ubuntu Pro: dotfiles pro" <<< "$out"'
+    run "sps: with esm-apps on, the same fix is just not installed yet" - \
+        "$PRO"'; ON="{\"name\":\"esm-apps\"}"; out=$(sys_patch_status)
+         grep -q "1 CVE(s) fixed in esm-apps, not installed" <<< "$out" && ! grep -q "needs Ubuntu Pro" <<< "$out"'
+else
+    echo "  SKIP  sps and Ubuntu Pro: needs jq"
+fi
 run "clean_home_caches -n deletes nothing" - 'clean_home_caches -n >/dev/null'
 run "log helpers write the DOTFILES_LOG_FILE sink" - 'f=$(mktemp); DOTFILES_LOG_FILE=$f log_ok probe >/dev/null; grep -q "\[OK\] probe" "$f"; rm -f "$f"'
 run "prompt hook is added once and keeps PROMPT_COMMAND" - 'PROMPT_COMMAND=title; prompt_enable; prompt_enable; [[ $PROMPT_COMMAND == "build_ps1;title" ]]'
