@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# @desc   sudo: passwordless rules for DEPLOY_USER (services, network, docker, packages)
+# @desc   sudo: passwordless rules for DEPLOY_USER (services, network, packages)
 # @order  40
 # @manual
 #
-# Manual on purpose: the template grants package managers and docker, which are
-# root-equivalent (see configs/sudoers.d/dotfiles.tmpl). The rendered file is checked
-# with visudo before it lands -- a broken drop-in can lock everyone out of sudo.
+# Manual on purpose: the template grants package managers, which are root-equivalent
+# (see configs/sudoers.d/dotfiles.tmpl). The rendered file is checked with visudo
+# before it lands -- a broken drop-in can lock everyone out of sudo.
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/core.sh"
 df_module_start
 df_need_root
