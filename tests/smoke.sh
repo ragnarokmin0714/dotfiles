@@ -172,6 +172,14 @@ run "clean_home_caches -n deletes nothing" - 'clean_home_caches -n >/dev/null'
 run "log helpers write the DOTFILES_LOG_FILE sink" - 'f=$(mktemp); DOTFILES_LOG_FILE=$f log_ok probe >/dev/null; grep -q "\[OK\] probe" "$f"; rm -f "$f"'
 run "prompt hook is added once and keeps PROMPT_COMMAND" - 'PROMPT_COMMAND=title; prompt_enable; prompt_enable; [[ $PROMPT_COMMAND == "build_ps1;title" ]]'
 run "build_ps1 sets a prompt" - 'build_ps1; [[ $PS1 == *"\\W"* ]]'
+# $(...) and `...` are legal in a branch name, and a clone checks the remote's branch out
+# by itself: entering a stranger's repository must not run what it is called.
+run "a branch name is shown, never run" - \
+    'cd "$(mktemp -d)"; git init -q
+     for name in "\$(touch\${IFS}PWNED)" "x\`touch\${IFS}PWNED\`" "a\$HOME"; do
+         git symbolic-ref HEAD "refs/heads/$name"; build_ps1; shown="${PS1@P}"
+         [[ ! -e PWNED && "$shown" == *"$name"* ]] || exit 1
+     done'
 # Minimal RHEL-family images have no `hostname`; neither may break the prompt
 run "the prompt survives without ip and hostname" - 'ip() { return 1; }; hostname() { return 127; }; build_ps1; [[ -z "$(get_ip)" ]]'
 

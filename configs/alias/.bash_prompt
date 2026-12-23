@@ -35,6 +35,21 @@ styled() {
     echo "${codes}${text}\[${STYLE[reset]}\]"
 }
 
+# @name _ps1_escape
+# @description Internal: make outside text safe to put in PS1. bash first decodes PS1's
+#              backslashes, then expands $(...) and `...` in what is left -- so a branch
+#              named $(anything), legal in git and checked out by a plain clone, would
+#              run at the next prompt. The escapes survive the first step and stop the
+#              second.
+# @param $1 string  Text from outside, e.g. a branch name
+_ps1_escape() {
+    local s="$1" backslash='\\\\' dollar='\\$' backtick='\\`'
+    s="${s//'\'/"$backslash"}"
+    s="${s//'$'/"$dollar"}"
+    s="${s//'`'/"$backtick"}"
+    printf '%s' "$s"
+}
+
 # @name git_prompt
 # @description Branch and status segment of the prompt; prints nothing outside a repo.
 #              ✔ clean · ● unstaged · ✚ staged · ✖ conflicts · ? untracked · ⚑ stash
@@ -55,6 +70,7 @@ git_prompt() {
         remote_branch=$(git branch -r --points-at HEAD 2>/dev/null | grep -v '\->' | sed 's/^ *//' | head -n1)
         branch="${remote_branch:-detached:$hash}"
     fi
+    branch=$(_ps1_escape "$branch")
 
     if [[ -d "$git_dir/rebase-merge" || -d "$git_dir/rebase-apply" ]]; then
         branch+="|REBASE"
