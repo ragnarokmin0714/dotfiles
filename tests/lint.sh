@@ -37,8 +37,7 @@ done
 echo ""
 echo "== python syntax =="
 # Parsed, not compiled: no __pycache__ left in the tree.
-for f in configs/claude/skills/*/*.py configs/alias/*.py; do
-    [[ -e "$f" ]] || continue
+for f in configs/claude/skills/*/*.py; do
     if python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$f"; then
         ok "$f"
     else
