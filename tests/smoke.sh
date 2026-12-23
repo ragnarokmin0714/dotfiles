@@ -253,6 +253,9 @@ run "stop_dev signals every process on the port, and no other" - \
             echo "LISTEN 0 511 [::1]:3001 *:* users:((\"vite\",pid=73,fd=8))"
             echo "LISTEN 0 511 *:80 *:* users:((\"nginx\",pid=9,fd=6))"; }
      kill() { echo "kill $*"; }; out=$(stop_dev 3001); grep -qx "kill -s TERM 71 72 73" <<< "$out"'
+run "gds ,2 drops stash 2 only" - \
+    'cp -r "'"$REPO"'" "$TMPDIR/gds" && cd "$TMPDIR/gds"; git_drop_stashes -y ,2
+     [[ "$(git stash list | sed "s/.*work //" | paste -sd" ")" == "4 3 1" ]]'
 # White or bright yellow text disappears on a light terminal
 run "the prompt has no text that a light or a dark terminal would swallow" - \
     'cd "'"$REPO"'"; build_ps1; ! grep -qE "\[(37|93|97)m" <<< "$PS1"; [[ "$PS1" == *$'"'\\e[39m'"'* ]]'

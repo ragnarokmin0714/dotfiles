@@ -306,7 +306,9 @@ git_drop_stashes() {
             [0-9]*-[0-9]*)
                 for (( i = ${arg%-*}; i <= ${arg#*-}; i++ )); do indices+=("$i"); done ;;
             *[!0-9,]*)   log_err "Not an index: ${arg} -- ${usage}"; return 1 ;;
-            *)           IFS=',' read -ra arg <<< "$arg"; indices+=("${arg[@]}") ;;
+            *)           # ",2" splits into an empty entry too, which would count as 0
+                IFS=',' read -ra arg <<< "$arg"
+                for i in "${arg[@]}"; do if [[ -n "$i" ]]; then indices+=("$i"); fi; done ;;
         esac
         shift
     done
