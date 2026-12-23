@@ -9,7 +9,7 @@
 |---|---|---|
 | 權限範圍 | `scope = drive.file` | token 只看得到 rclone 自己建立的檔案（`claude/`），Drive 其他內容看不到也碰不到 |
 | token 存放 | `~/.config/rclone/rclone.conf`，0600，不在 repo | 其他使用者讀不到；同帳號的程式仍讀得到，所以才需要上一層 |
-| Claude 權限 | `configs/claude/settings.json` 的 allow / ask / deny | 列出與下載免問；sync / move / delete / purge 一律先問；不讀設定檔、不 `config show` |
+| Claude 權限 | `configs/claude/settings.json` 的 allow / ask / deny | 列出免問，下載只有進 Claude 的暫存資料夾（`/tmp/claude-*`）免問，存到別處先問（不然能蓋掉 `~/.bashrc` 這類檔案）；sync / move / delete / purge 一律先問；不讀設定檔、不 `config show` |
 | 安裝來源 | 官方 zip + `SHA256SUMS` 比對 | 下載途中被換掉的檔案不會被安裝 |
 | 更新 | `sys_patch_status`（sps）每天比對官方版本 | 漏洞修正不會因為沒有套件管理員而被忘記 |
 

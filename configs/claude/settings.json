@@ -8,8 +8,8 @@
             "Bash(rclone lsf *)",
             "Bash(rclone about *)",
             "Bash(rclone mkdir gdrive:claude/*)",
-            "Bash(rclone copy gdrive:claude/*)",
-            "Bash(rclone copyto gdrive:claude/*)"
+            "Bash(rclone copy gdrive:claude/* /tmp/claude-*)",
+            "Bash(rclone copyto gdrive:claude/* /tmp/claude-*)"
         ],
         "ask": [
             "Bash(rclone sync*)",
