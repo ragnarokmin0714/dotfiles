@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# @desc   sudo: passwordless rules for DEPLOY_USER (services, network, packages)
+# @desc   sudo: passwordless rules for DEPLOY_USER (named services, packages)
 # @order  40
 # @manual
 #

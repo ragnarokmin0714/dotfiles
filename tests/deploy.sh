@@ -101,6 +101,8 @@ fi
 
 SUDOERS="$S/etc/sudoers.d/dotfiles-${DEPLOY_USER//[^A-Za-z0-9_-]/_}"
 check "sudoers rendered for the user, 0440" bash -c "test \"\$(stat -c %a '$SUDOERS')\" = 440 && grep -q '^$DEPLOY_USER ALL' '$SUDOERS' && ! grep -q __DEPLOY_USER__ '$SUDOERS'"
+# A wildcard argument is root: `systemctl enable *` takes the path of any unit file
+check "...and grants no command with a wildcard" bash -c "! grep -v '^#' '$SUDOERS' | grep -qF '*'"
 if command -v visudo >/dev/null; then
     check "visudo accepts it" visudo -cqf "$SUDOERS"
 else

@@ -6,16 +6,18 @@
 #
 # READ BEFORE ENABLING: package managers are root-equivalent -- a package can run any
 # script as root, so granting them NOPASSWD is granting root without a password. Remove
-# that line on a host where that matters; the service and network lines are narrower.
+# that line on a host where that matters; what is left is not root-equivalent.
 # Containers need no line: Podman runs rootless (modules/podman).
 
-# Services
-__DEPLOY_USER__ ALL=(root) NOPASSWD: /usr/bin/systemctl start *, /usr/bin/systemctl stop *, \
-    /usr/bin/systemctl restart *, /usr/bin/systemctl reload *, /usr/bin/systemctl status *, \
-    /usr/bin/systemctl enable *
-
-# Network
-__DEPLOY_USER__ ALL=(root) NOPASSWD: /usr/sbin/netplan apply, /usr/bin/nmcli, /usr/sbin/ufw, /usr/bin/firewall-cmd
+# Services: the ones the library controls (nginx-*, mongo-*, ntp-sync), each named in
+# full. Never a wildcard: `systemctl enable *` takes the path of any unit file and
+# `start *` then runs it, as root.
+__DEPLOY_USER__ ALL=(root) NOPASSWD: \
+    /usr/bin/systemctl start nginx, /usr/bin/systemctl stop nginx, \
+    /usr/bin/systemctl restart nginx, /usr/bin/systemctl reload nginx, \
+    /usr/bin/systemctl start mongod, /usr/bin/systemctl stop mongod, \
+    /usr/bin/systemctl restart mongod, \
+    /usr/bin/systemctl restart chronyd, /usr/bin/systemctl restart systemd-timesyncd
 
 # Root-equivalent (see above): packages
 __DEPLOY_USER__ ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/bin/apt, /usr/bin/dnf
