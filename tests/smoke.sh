@@ -243,6 +243,10 @@ run "prompt hook is added once and keeps PROMPT_COMMAND" - 'PROMPT_COMMAND=title
 run "build_ps1 sets a prompt" - 'build_ps1; [[ $PS1 == *"\\W"* ]]'
 # $(...) and `...` are legal in a branch name, and a clone checks the remote's branch out
 # by itself: entering a stranger's repository must not run what it is called.
+run "a password with @ : / % or a space reaches the server whole" - \
+    'MONGO_PROJECT_DIR=$(mktemp -d) MONGO_DB_NAME=app MONGO_DB_USER="a@b" MONGO_SHELL=echo
+     echo "MONGO_DB_KEY=\"p@s:s/w%r dé\"" > "$MONGO_PROJECT_DIR/.env.local"
+     [[ "$(mdb --quiet)" == "mongodb://a%40b:p%40s%3As%2Fw%25r%20d%C3%A9@127.0.0.1:27017/app --quiet" ]]'
 # White or bright yellow text disappears on a light terminal
 run "the prompt has no text that a light or a dark terminal would swallow" - \
     'cd "'"$REPO"'"; build_ps1; ! grep -qE "\[(37|93|97)m" <<< "$PS1"; [[ "$PS1" == *$'"'\\e[39m'"'* ]]'

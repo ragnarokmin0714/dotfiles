@@ -58,6 +58,35 @@ _mongo_key() {
     printf '%s' "$key"
 }
 
+# @name _mongo_encode
+# @description Internal: percent-encode text for the user:password part of a URI, where
+#              a raw @ : / or % ends the password early -- which then reads as a wrong
+#              password or an unknown host. Bytes, not characters. Call it in $(...).
+_mongo_encode() {
+    local LC_ALL=C
+    local s="$1" out="" c i
+    for (( i = 0; i < ${#s}; i++ )); do
+        c="${s:i:1}"
+        if [[ "$c" != [a-zA-Z0-9._~-] ]]; then
+            printf -v c '%d' "'$c"
+            printf -v c '%%%02X' $(( c & 255 ))
+        fi
+        out+="$c"
+    done
+    printf '%s' "$out"
+}
+
+# @name _mongo_uri
+# @description Internal: the connection URI, password included -- capture it, never
+#              print it.
+# @param $1 string  What follows the host's slash: a database, or ?options
+# @example uri=$(_mongo_uri "$MONGO_DB_NAME") || return 1
+_mongo_uri() {
+    local key
+    key=$(_mongo_key) || return 1
+    printf 'mongodb://%s:%s@127.0.0.1:27017/%s' "$(_mongo_encode "$MONGO_DB_USER")" "$(_mongo_encode "$key")" "$1"
+}
+
 # @name mdb
 # @description Open a mongo shell on the project database, authenticated with the
 #              key from .env.local. Extra args are passed through to `mongo`.
@@ -67,9 +96,9 @@ _mongo_key() {
 # @example mdb
 # @example mdb --quiet --eval 'db.users.countDocuments()'
 mdb() {
-    local key
-    key=$(_mongo_key) || return 1
-    "$MONGO_SHELL" "mongodb://${MONGO_DB_USER}:${key}@127.0.0.1:27017/${MONGO_DB_NAME}" "$@"
+    local uri
+    uri=$(_mongo_uri "$MONGO_DB_NAME") || return 1
+    "$MONGO_SHELL" "$uri" "$@"
 }
 
 # @name mdb_prompt
@@ -225,15 +254,15 @@ alias mdb-migrate-down='mdb_migrate down'
 # @example mdb_dump
 # @example mdb_dump ~/mongo-backup/before_migration.archive.gz
 mdb_dump() {
-    local key archive
-    key=$(_mongo_key) || return 1
+    local uri archive
+    uri=$(_mongo_uri "$MONGO_DB_NAME") || return 1
     archive="${1:-${MONGO_BACKUP_DIR}/${MONGO_DB_NAME}_$(date +%F_%H%M%S).archive.gz}"
 
     mkdir -p "$(dirname "$archive")" || { log_err "Cannot create $(dirname "$archive")"; return 1; }
 
     local log_file status docs
     log_file=$(mktemp)
-    mongodump --uri "mongodb://${MONGO_DB_USER}:${key}@127.0.0.1:27017/${MONGO_DB_NAME}" \
+    mongodump --uri "$uri" \
         --gzip --archive="$archive" 2>&1 | tee "$log_file"
     status=${PIPESTATUS[0]}
 
@@ -273,7 +302,7 @@ alias mdb-dump='mdb_dump'
 # @example mdb_restore ~/mongo-backup/myapp_2026-08-12_144500.archive.gz --dry
 # @example mdb_restore ~/mongo-backup/myapp_2026-08-12_144500.archive.gz --drop
 mdb_restore() {
-    local key archive="$1" mode="$2" reply
+    local uri archive="$1" mode="$2" reply
     local extra_args=()
 
     case "$archive" in
@@ -289,7 +318,7 @@ mdb_restore() {
         archive="${backups[$pick]}"
     fi
     [ -f "$archive" ] || { log_err "Not found: ${archive}"; return 1; }
-    key=$(_mongo_key) || return 1
+    uri=$(_mongo_uri "?authSource=${MONGO_DB_NAME}") || return 1
 
     case "$mode" in
         --drop)
@@ -313,7 +342,7 @@ mdb_restore() {
 
     local log_file status
     log_file=$(mktemp)
-    mongorestore --uri "mongodb://${MONGO_DB_USER}:${key}@127.0.0.1:27017/?authSource=${MONGO_DB_NAME}" \
+    mongorestore --uri "$uri" \
         --gzip --archive="$archive" --nsInclude="${MONGO_DB_NAME}.*" "${extra_args[@]}" 2>&1 | tee "$log_file"
     status=${PIPESTATUS[0]}
 
