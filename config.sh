@@ -37,7 +37,7 @@ case "$OS_FAMILY" in
     *)    SSL_CERT_DIR="${SSL_CERT_DIR:-/etc/ssl/certs}";      SSL_KEY_DIR="${SSL_KEY_DIR:-/etc/ssl/private}" ;;
 esac
 
-# --- databases (modules/postgres, modules/mysql, modules/redis) ------------------
+# --- databases (modules/postgres, modules/redis) ---------------------------------
 # Passwords have no default on purpose: the modules refuse to run until they are set
 # in config.local.sh.
 DB_NAME="${DB_NAME:-appdb}"
