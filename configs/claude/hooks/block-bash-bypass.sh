@@ -36,13 +36,13 @@ deny_patterns=(
 )
 
 # Emit a PreToolUse deny decision. Prefer jq for safe JSON encoding of the
-# reason; fall back to exit-code-2 blocking when jq is unavailable.
+# reason; fall back to exit-code-2 blocking when jq is unavailable or fails.
 deny() {
     local reason="$1"
     if command -v jq >/dev/null 2>&1; then
         jq -n --arg r "$reason" \
-            '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
-        exit 0
+            '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}' \
+            && exit 0
     fi
     echo "BLOCKED by PreToolUse guard: ${reason}" >&2
     exit 2
@@ -51,8 +51,12 @@ deny() {
 for entry in "${deny_patterns[@]}"; do
     regex="${entry%%|*}"
     reason="${entry#*|}"
-    if printf '%s' "$cmd" | grep -Eq "$regex"; then
-        deny "${reason} (command: ${cmd})"
+    # A here-string, not a pipe: grep -q stops at the first match, and with a command
+    # too long for the pipe the writer then dies of SIGPIPE -- under pipefail that made
+    # the match read as "no match", and the command was let through.
+    if grep -Eq -- "$regex" <<< "$cmd"; then
+        # Only its start: one argument over 128 KB would keep jq from running at all
+        deny "${reason} (command: ${cmd:0:300})"
     fi
 done
 

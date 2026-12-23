@@ -12,6 +12,7 @@
 #   - host-owned files survive (.bash_local) and dropped files are removed;
 #   - a hand-broken managed block stops the deploy instead of eating the file;
 #   - a file failing validation is never installed;
+#   - the Claude Bash guard answers from any project, not only from the home directory;
 #   - every module's plan runs on both families (dry run, OS_FAMILY preset);
 #   - the pro module attaches only with a person there, and never claims a fix source
 #     that is not on.
@@ -108,6 +109,25 @@ fi
 C="$S/home/tester/.claude"
 check "claude config deployed" test -f "$C/CLAUDE.md" -a -f "$C/skills/shadcn-refactor/SKILL.md"
 check "claude hooks executable" test -x "$C/hooks/block-bash-bypass.sh"
+# A hook that cannot be found does not block: Claude Code only reports it. So the command
+# written in settings.json is run as Claude Code runs it, from a project that has no
+# .claude of its own. guard <Bash command>: succeeds when the guard refuses it.
+if command -v jq >/dev/null; then
+    HOOK=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command' "$C/settings.json")
+    mkdir -p "$TMP/project"
+    guard() {
+        jq -n --rawfile c <(printf '%s' "$1") '{tool_name: "Bash", tool_input: {command: $c}}' > "$TMP/event.json"
+        (cd "$TMP/project" && HOME="$S/home/tester" CLAUDE_PROJECT_DIR="$TMP/project" bash -c "$HOOK" < "$TMP/event.json") \
+            | jq -r '.hookSpecificOutput.permissionDecision' | grep -x deny    # jq 1.6 -e accepts no input at all
+    }
+    check "the Bash guard refuses a wrapped command, from any project" guard "bash -c 'rm -rf x'"
+    check "...find -delete" guard "find . -name x -delete"
+    check "...xargs rm" guard "ls | xargs rm"
+    check "...and one with 200 KB behind it" guard "bash -c x; : $(printf '%200000s' '')"
+    if guard "git status" >/dev/null 2>&1; then bad "an ordinary command passes the guard"; else ok "an ordinary command passes the guard"; fi
+else
+    skip "the Claude Bash guard: needs jq"
+fi
 check "claude dirs keep a manifest" test -s "$C/skills/.dotfiles-manifest"
 
 check "the deployed library loads in a strict shell" env -i PATH=/usr/bin:/bin HOME="$TMP" bash --norc --noprofile -c "set -euo pipefail; source '$A/.bash_aliases'; declare -F sys_maintain ntp_sync"
