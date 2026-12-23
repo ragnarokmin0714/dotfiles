@@ -23,7 +23,8 @@ once.
 | rhel | RHEL 9+, Rocky 9+, Alma 9+ | dnf (+ EPEL/CRB) | `/etc/bashrc` |
 
 Detected from `/etc/os-release`. Deploys refuse anything else unless `DF_FORCE=1`.
-CI runs the test suites in Ubuntu 20.04, 22.04 and 24.04, Rocky 9 and RHEL 9 (UBI) containers.
+CI runs the test suites in Ubuntu 20.04, 22.04 and 24.04, Debian 12 and 13, Rocky 9 and
+RHEL 9 (UBI) containers.
 
 ## Quick start
 

@@ -7,11 +7,15 @@ on:
   push:
   pull_request:
 
+# The jobs only read the code. Actions are pinned to a commit: a tag can be moved.
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - name: Install shellcheck
         run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
       - run: bash tests/lint.sh
@@ -27,12 +31,14 @@ jobs:
           - ubuntu:20.04
           - ubuntu:22.04
           - ubuntu:24.04
+          - debian:12
+          - debian:13
           - rockylinux/rockylinux:9
           - registry.access.redhat.com/ubi9/ubi   # RHEL 9 userland
     steps:
-      # git before checkout, so the workspace is a real repository (the git helpers
-      # are tested against it); logrotate and sudo (visudo) let the deploy suite run
-      # those validators instead of skipping them; jq lets the Ubuntu Pro checks run.
+      # git for the repositories the tests make; logrotate and sudo (visudo) let the deploy suite run
+      # those validators instead of skipping them; jq lets the checks of the Claude
+      # guard and of Ubuntu Pro run.
       - name: Tools the tests use
         run: |
           if command -v apt-get >/dev/null; then
@@ -40,10 +46,9 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git logrotate sudo file iproute2 jq >/dev/null
           else
             dnf install -y -q git sudo tar findutils file iproute procps-ng
+            dnf install -y -q jq || echo "jq unavailable here -- its checks will be skipped"
             dnf install -y -q logrotate || echo "logrotate unavailable here -- its check will be skipped"
           fi
-      - uses: actions/checkout@v7
-      - name: Trust the workspace (the container user differs from its owner)
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - run: bash tests/smoke.sh
       - run: bash tests/deploy.sh

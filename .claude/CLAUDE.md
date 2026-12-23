@@ -125,6 +125,6 @@ For every user-facing function in configs/alias:
   strict and terminal-less, both families), deploy (sandboxed deploys and dry
   runs of every module on both families). All three must pass.
 - CI (.github/workflows/ci.yml) repeats smoke and deploy in Ubuntu 20.04 /
-  22.04 / 24.04, Rocky 9 and RHEL 9 (UBI) containers. Paths that only a real
-  host can show (services starting, packages installing) are verified on a host
-  -- say so when a change was not.
+  22.04 / 24.04, Debian 12 / 13, Rocky 9 and RHEL 9 (UBI) containers. Paths that
+  only a real host can show (services starting, packages installing) are verified
+  on a host -- say so when a change was not.
