@@ -3,11 +3,12 @@
 # @order  82
 # @manual
 #
-# nginx from the distro; a self-signed RSA certificate for NGINX_SERVER_NAME (made once,
-# kept on re-runs -- delete it to renew); the vhost rendered from vhost.conf.tmpl into
+# nginx from the distro; a self-signed RSA certificate for NGINX_SERVER_NAME (kept on
+# re-runs, renewed within 30 days of its end); the vhost rendered from vhost.conf.tmpl into
 # sites-available (+ sites-enabled link) on debian or conf.d on rhel. The distro's
 # default server is left alone: ours answers by server_name. nginx -t gates the reload.
-# For a real certificate, put the CA-issued pair at the same two paths.
+# For a real certificate, put the CA-issued pair at the same two paths: one that is not
+# self-signed is never replaced, only reported when it is about to expire.
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/core.sh"
 df_module_start
 df_need_root
@@ -17,9 +18,28 @@ SSL_KEY_FILE="${SSL_KEY_DIR}/dotfiles-${NGINX_SERVER_NAME}.key"
 
 pkg_install "${DF_N[@]}" nginx openssl
 
-if [[ -f "$(df_path "$SSL_KEY_FILE")" && -f "$(df_path "$SSL_CERT_FILE")" ]]; then
+# cert_state: missing, ok, renew (ours) or theirs (CA-issued), the last two when the
+# certificate ends within 30 days
+cert_state() {
+    local crt ends
+    crt=$(df_path "$SSL_CERT_FILE")
+    [[ -f "$crt" && -f "$(df_path "$SSL_KEY_FILE")" ]] || { echo missing; return; }
+    if openssl x509 -in "$crt" -noout -checkend $(( 30 * 86400 )) >/dev/null; then echo ok; return; fi
+    # The same hash twice: subject and issuer are one, so self-signed
+    ends=$(openssl x509 -in "$crt" -noout -subject_hash -issuer_hash | sort -u | wc -l)
+    if (( ends == 1 )); then echo renew; else echo theirs; fi
+}
+
+state=$(cert_state)
+if [[ $state == ok ]]; then
     log_ok "unchanged  ${SSL_CERT_FILE} (existing certificate kept)"
+elif [[ $state == theirs ]]; then
+    log_warn "${SSL_CERT_FILE} ends within 30 days, or has ended -- not ours to renew: put a new pair there"
 else
+    if [[ $state == renew ]]; then
+        log_warn "${SSL_CERT_FILE} ends within 30 days, or has ended -- making a new one"
+        if ! df_is_dry; then df_backup "$SSL_CERT_FILE"; df_backup "$SSL_KEY_FILE"; fi
+    fi
     df_mkdir -m 0755 "$SSL_CERT_DIR"
     df_mkdir -m 0700 "$SSL_KEY_DIR"
     df_run openssl req -x509 -nodes -newkey rsa:2048 -days "$SSL_DAYS" \
@@ -45,4 +65,4 @@ esac
 df_run nginx -t
 df_run systemctl enable nginx
 df_run systemctl reload-or-restart nginx
-log_ok "https://${NGINX_SERVER_NAME}:${NGINX_HTTPS_PORT} served from ${NGINX_WEB_ROOT} (self-signed)"
+log_ok "https://${NGINX_SERVER_NAME}:${NGINX_HTTPS_PORT} served from ${NGINX_WEB_ROOT}"

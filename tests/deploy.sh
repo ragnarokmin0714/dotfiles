@@ -255,6 +255,27 @@ for fam in "debian ubuntu 24.04 runc slirp4netns" "debian ubuntu 26.04 runc pass
 done
 check "a dry run writes nothing, even into its sandbox" test -z "$(find "$D" -type f)"
 
+# --- https: our certificate is renewed in time, someone else's never touched
+if command -v openssl >/dev/null; then
+    H="$TMP/https"; mkdir -p "$H/etc/ssl/certs" "$H/etc/ssl/private"
+    crt="$H/etc/ssl/certs/dotfiles-localhost.crt" key="$H/etc/ssl/private/dotfiles-localhost.key"
+    https_plan() { OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04 bash "$ROOT/install.sh" -y --root "$H" https 2>&1; }
+    self_signed() { openssl req -x509 -nodes -newkey rsa:2048 -days "$1" -keyout "$key" -out "$crt" -subj "/O=dotfiles/CN=localhost" 2>/dev/null; }
+    self_signed 365
+    check "https: a valid certificate is kept" test "$(https_plan | grep -c 'openssl req')" = 0
+    self_signed 7
+    check "https: one that ends within 30 days is made again" test "$(https_plan | grep -c 'openssl req')" = 1
+    # Signed by another key: a CA's
+    openssl req -x509 -nodes -newkey rsa:2048 -days 90 -keyout "$H/ca.key" -out "$H/ca.crt" -subj "/CN=Some CA" 2>/dev/null
+    openssl req -nodes -newkey rsa:2048 -keyout "$key" -out "$H/csr" -subj "/CN=localhost" 2>/dev/null
+    openssl x509 -req -in "$H/csr" -CA "$H/ca.crt" -CAkey "$H/ca.key" -CAcreateserial -days 7 -out "$crt" 2>/dev/null
+    out=$(https_plan)
+    check "https: a CA-issued one is reported, not replaced" test \
+        "$(grep -c 'openssl req' <<< "$out") $(grep -c 'not ours to renew' <<< "$out")" = "0 1"
+else
+    skip "https certificate checks: no openssl"
+fi
+
 # --- 6. Settings a module must refuse ----------------------------------------------------------
 echo ""
 echo "== refused settings =="
