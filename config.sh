@@ -47,7 +47,8 @@ POSTGRES_VERSION="${POSTGRES_VERSION:-16}"        # from the PGDG repo, both fam
 REDIS_PORT="${REDIS_PORT:-6379}"
 
 # --- toolchains (modules/node, modules/go, modules/rclone) -----------------------
-NVM_VERSION="${NVM_VERSION:-v0.40.8}"
+NVM_VERSION="${NVM_VERSION:-v0.42.0}"
+NVM_COMMIT="${NVM_COMMIT:-2c3c81460220c3164d991cfcd68f130dc85e25e2}"   # what that tag points at; change both
 NODE_VERSION="${NODE_VERSION:-lts/*}"             # anything `nvm install` accepts
 PNPM_VERSION="${PNPM_VERSION:-latest}"
 GO_VERSION="${GO_VERSION:-latest}"                # e.g. go1.23.4; latest = go.dev's current

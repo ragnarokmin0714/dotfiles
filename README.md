@@ -68,7 +68,7 @@ install.sh [options] [module...]     no module: pick from a menu
 | `maint` | `/usr/local/sbin/{sys-maint,ntp-sync}.sh` on systemd timers (`dotfiles-sys-maint` daily 08:45 + after boot, `dotfiles-ntp-sync` every 10 min; missed runs catch up on resume), `/etc/logrotate.d/dotfiles`, logs in `/var/log/dotfiles` (group `adm`) | ✔ |
 | `claude` | Claude Code config → `~/.claude` of the deploy user (only what dotfiles put there is ever removed) | ✔ |
 | `podman` | Podman from the distro's own repos, **rootless** and without a daemon: root's API socket and timers are masked, the deploy user needs no group and no sudo, and containers end with their last session | ✔ |
-| `node` | nvm + Node (LTS) + pnpm for the deploy user | ✔ |
+| `node` | nvm (pinned to a commit, moved when `config.sh` moves) + Node (LTS) + pnpm for the deploy user | ✔ |
 | `python` | python3, pip, venv | ✔ |
 | `go` | Go from go.dev, SHA-256 verified | ✔ |
 | `pro` | Ubuntu Pro: attaches the host with a code you confirm in a browser (no token stored) and enables `esm-apps` + `esm-infra`, the security fixes for universe packages; the daily `sys-maint` installs them | manual |

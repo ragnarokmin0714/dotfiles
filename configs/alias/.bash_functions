@@ -464,11 +464,63 @@ pro_services() {
     jq -r '.data.attributes.enabled_services[].name' <<< "$json"
 }
 
+# @name _patch_upstream
+# @description Internal: report one tool that no package manager updates.
+# @param $1 string  Tool
+# @param $2 string  Installed version
+# @param $3 string  Newest release; empty = the site did not answer
+# @param $4 string  The site
+# @param $5 string  How to update
+_patch_upstream() {
+    if [[ -z $3 ]]; then
+        log_warn "$4 did not answer -- $1 not checked"
+    elif [[ $2 == "$3" ]]; then
+        log_ok "$1 $2 is the current release"
+    else
+        log_warn "$1 ${2:-?} installed, $3 released -- update: $5"
+    fi
+}
+
+# @name _patch_upstreams
+# @description Internal: _patch_upstream for each tool the deploy modules install from
+#              its own site. nvm and Node are the calling user's; Node is compared
+#              within its major version, since a new major is a choice, not a fix.
+_patch_upstreams() {
+    local have want major nvm_have nvm_want keep=""
+    local -a get=(curl -fsS --max-time 10)
+    if command -v rclone &>/dev/null; then
+        have=$(rclone version 2>/dev/null) || have=""
+        want=$("${get[@]}" https://downloads.rclone.org/version.txt 2>/dev/null) || want=""
+        have="${have%%$'\n'*}"
+        _patch_upstream rclone "${have#rclone }" "${want#rclone }" downloads.rclone.org "dotfiles rclone"
+    fi
+    if [[ -r /usr/local/go/VERSION ]]; then
+        read -r have < /usr/local/go/VERSION || :
+        want=$("${get[@]}" 'https://go.dev/VERSION?m=text' 2>/dev/null) || want=""
+        _patch_upstream Go "$have" "${want%%$'\n'*}" go.dev "dotfiles go"
+    fi
+    declare -F nvm >/dev/null || return 0
+    nvm_have=$(nvm --version 2>/dev/null) || nvm_have=""
+    # The page redirects to the newest release: .../tag/v0.42.0
+    nvm_want=$("${get[@]}" -o /dev/null -w '%{redirect_url}' https://github.com/nvm-sh/nvm/releases/latest 2>/dev/null) || nvm_want=""
+    have=$(nvm current 2>/dev/null) || have=""
+    if [[ $have =~ ^v([0-9]+)\. ]]; then major="${BASH_REMATCH[1]}"; else major=""; fi
+    # The module also installs NODE_VERSION, the newest LTS unless told otherwise
+    [[ -z $major ]] || keep="NODE_VERSION=${major} "
+    _patch_upstream nvm "v${nvm_have}" "${nvm_want##*/}" github.com \
+        "set NVM_VERSION and NVM_COMMIT in config.sh, then ${keep}bash ${DOTFILES_ROOT:-~/dotfiles}/install.sh node"
+    [[ -n $major ]] || return 0
+    want=$("${get[@]}" "https://nodejs.org/dist/latest-v${major}.x/SHASUMS256.txt" 2>/dev/null) || want=""
+    if [[ $want =~ node-(v[0-9]+\.[0-9]+\.[0-9]+) ]]; then want="${BASH_REMATCH[1]}"; else want=""; fi
+    _patch_upstream Node "$have" "$want" nodejs.org "nvm-up ${major}"
+}
+
 # @name sys_patch_status
 # @description What installing updates has not finished yet: a pending reboot (new
 #              kernel or core libraries not running), services still running
-#              replaced libraries, rclone behind its upstream release (no package
-#              manager updates it), and on Ubuntu the CVEs whose fix is out but not
+#              replaced libraries, tools behind their upstream release that no package
+#              manager updates (rclone, Go, and this user's nvm and Node), and on
+#              Ubuntu the CVEs whose fix is out but not
 #              installed here (pro). CVEs nobody has fixed yet are left out -- this
 #              host can do nothing about them. Read-only; sys_maintain ends with it,
 #              so the daily log answers "is CVE-x patched here?".
@@ -522,19 +574,8 @@ sys_patch_status() {
         log_info "${check[0]:-No restart checker} not installed -- services not checked"
     fi
 
-    # modules/rclone installs it from upstream, so its fixes arrive only by re-running that.
-    if command -v rclone &>/dev/null; then
-        local have want
-        have=$(rclone version 2>/dev/null | awk 'NR==1 {print $2}')
-        want=$(curl -fsS --max-time 10 https://downloads.rclone.org/version.txt 2>/dev/null | awk '{print $2}')
-        if [[ -z $want ]]; then
-            log_warn "downloads.rclone.org did not answer -- rclone not checked"
-        elif [[ $have == "$want" ]]; then
-            log_ok "rclone ${have} is the current release"
-        else
-            log_warn "rclone ${have:-?} installed, ${want} released -- update: dotfiles rclone"
-        fi
-    fi
+    # These come from upstream, so their fixes arrive only by installing them again.
+    _patch_upstreams
 
     if ! command -v pro &>/dev/null; then
         log_info "No CVE source on ${OS_ID} (pro is Ubuntu's) -- CVEs not checked"

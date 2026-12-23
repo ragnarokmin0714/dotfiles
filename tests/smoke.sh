@@ -197,6 +197,23 @@ if command -v jq >/dev/null; then
 else
     echo "  SKIP  sps and Ubuntu Pro: needs jq"; skip=$((skip + 1))
 fi
+# No package manager updates these, so nobody hears of a fix unless this report says so
+run "sps: rclone, nvm and Node behind their releases are named, each with its command" - \
+    'PKG_MGR=-; pro() { return 1; }; rclone() { printf "rclone v1.70.0\n- os: x\n"; }
+     nvm() { case "$1" in --version) echo 0.40.1 ;; current) echo v24.21.0 ;; esac; }
+     curl() { case "$*" in
+         *rclone.org*) echo "rclone v1.76.0" ;;
+         *nvm-sh*)     echo "https://github.com/nvm-sh/nvm/releases/tag/v0.42.0" ;;
+         *latest-v24*) printf "aa  node-v24.24.0-aix-ppc64.tar.gz\nbb  node-v24.24.0-linux-arm64.tar.xz\n" ;;
+         *) return 22 ;; esac; }
+     out=$(sys_patch_status)
+     grep -q "rclone v1.70.0 installed, v1.76.0 released.*dotfiles rclone" <<< "$out"
+     grep -q "nvm v0.40.1 installed, v0.42.0 released.*NODE_VERSION=24 bash" <<< "$out"
+     grep -q "Node v24.21.0 installed, v24.24.0 released -- update: nvm-up 24" <<< "$out"'
+run "sps: a site that does not answer is reported, and stops nothing" - \
+    'PKG_MGR=-; pro() { return 1; }; rclone() { echo "rclone v1.70.0"; }; curl() { return 7; }
+     nvm() { case "$1" in --version) echo 0.42.0 ;; current) echo v24.21.0 ;; esac; }
+     out=$(sys_patch_status); (( $(grep -c "did not answer" <<< "$out") >= 3 ))'
 run "clean_home_caches -n lists a cache and deletes nothing" - \
     'out=$(clean_home_caches -n); grep -q "proj/target/debug/incremental" <<< "$out"; [[ -f "'"$CACHE"'/unit.o" ]]'
 run "...with no terminal and no -y it deletes nothing either" - \
