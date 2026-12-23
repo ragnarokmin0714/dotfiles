@@ -282,6 +282,23 @@ if (( EUID != 0 )) && ! command -v fakeroot >/dev/null; then
 else
     if out=$(DB_PASSWORD="" real_run postgres); then bad "an empty DB_PASSWORD stops a real run"; else ok "an empty DB_PASSWORD stops a real run"; fi
     check "...before anything is installed" test ! -e "$STAND/calls" -a -n "$(grep 'Set DB_PASSWORD' <<< "$out")"
+
+    # firewalld's public zone allows services by name: cockpit would stay open on 9090
+    cat > "$STAND/bin/firewall-cmd" <<'EOF'
+#!/bin/sh
+echo "firewall-cmd $*" >> "$STAND/calls"
+case "$*" in *--list-ports) echo "8080/tcp 22/tcp" ;; *--list-services) echo "cockpit dhcpv6-client ssh" ;; esac
+EOF
+    printf '#!/bin/sh\nexit 0\n' > "$STAND/bin/rpm" && chmod +x "$STAND/bin/rpm"
+    if OS_FAMILY=rhel OS_ID=rocky OS_VERSION=9.4 real_run firewall >/dev/null; then
+        ok "rhel: the firewall module runs"
+    else
+        bad "rhel: the firewall module runs"
+    fi
+    check "...closing the services and ports that are not listed" test \
+        "$(grep -oE 'remove-(service|port)=.*' "$STAND/calls" | sort | paste -sd ' ')" = "remove-port=22/tcp remove-port=8080/tcp remove-service=cockpit remove-service=ssh"
+    check "...then opening the listed ones, before the reload" test \
+        "$(grep -oE 'add-port=.*|--reload' "$STAND/calls" | paste -sd ' ')" = "add-port=22/tcp add-port=80/tcp add-port=443/tcp --reload"
 fi
 
 # --- 7. Ubuntu Pro: only what is missing, only with a person there -----------------------------

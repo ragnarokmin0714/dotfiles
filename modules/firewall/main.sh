@@ -4,7 +4,9 @@
 # @manual
 #
 # Declarative: existing port rules are replaced by FIREWALL_ALLOW_PORTS (config.sh), so
-# re-running converges instead of piling up rules. ufw on debian, firewalld on rhel.
+# re-running converges instead of piling up rules. ufw on debian, firewalld on rhel --
+# where a service opens ports too: the public zone starts with cockpit (9090) allowed.
+# Only dhcpv6-client is left (UDP; the host's own address may depend on it).
 # Refuses a list without 22, and asks before resetting the rules.
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/core.sh"
 df_module_start
@@ -32,14 +34,21 @@ case "$OS_FAMILY" in
         pkg_install "${DF_N[@]}" firewalld
         df_run systemctl enable --now firewalld
         df_run firewall-cmd --set-default-zone=public
-        if ! df_is_dry; then
+        if df_is_dry; then
+            log_info "[dry-run] remove every other port and service from the public zone, except dhcpv6-client"
+        else
             for existing in $(firewall-cmd --permanent --list-ports); do
                 firewall-cmd --permanent --remove-port="$existing" >/dev/null
             done
+            for existing in $(firewall-cmd --permanent --list-services); do
+                [[ "$existing" == dhcpv6-client ]] || firewall-cmd --permanent --remove-service="$existing" >/dev/null
+            done
+            rich=$(firewall-cmd --permanent --list-rich-rules)
+            [[ -z "$rich" ]] || log_warn "Rich rules are left as they are -- review them: ${rich}"
         fi
         for port in "${ports[@]}"; do df_run firewall-cmd --permanent --add-port="${port}/tcp"; done
         df_run firewall-cmd --reload
-        df_is_dry || firewall-cmd --list-ports
+        df_is_dry || firewall-cmd --list-all
         ;;
 esac
 log_ok "Firewall allows TCP ${ports[*]}"
