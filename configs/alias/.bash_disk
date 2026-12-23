@@ -105,6 +105,7 @@ _disk_grow_hints() {
 # @example disk_status
 # @example ds
 disk_status() {
+    ui_help "usage: disk_status   block devices, filesystem usage, LVM" "$@" && return 0
     log_head "Disk Status"
     echo ""
 
@@ -171,6 +172,7 @@ alias ds='disk_status'
 # @example disk_usage_top /var
 # @example disk_usage_top /var 10
 disk_usage_top() {
+    ui_help "usage: disk_usage_top [path] [count]   default: ${HOME}, 20" "$@" && return 0
     local target="${1:-$HOME}"
     local count="${2:-20}"
     du -xh --max-depth=1 "$target" | sort -hr | head -n "$count"

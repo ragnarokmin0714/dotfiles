@@ -96,6 +96,7 @@ _mongo_uri() {
 # @example mdb
 # @example mdb --quiet --eval 'db.users.countDocuments()'
 mdb() {
+    ui_help "usage: mdb [${MONGO_SHELL} args...]   a shell on ${MONGO_DB_NAME:-the project database}" "$@" && return 0
     local uri
     uri=$(_mongo_uri "$MONGO_DB_NAME") || return 1
     "$MONGO_SHELL" "$uri" "$@"
@@ -107,6 +108,7 @@ mdb() {
 # @example mdb_prompt
 # @example mdb-prompt --quiet --eval 'db.version()'
 mdb_prompt() {
+    ui_help "usage: mdb_prompt [${MONGO_SHELL} args...]   mdb, asking for the password" "$@" && return 0
     _mongo_need_config || return 1
     "$MONGO_SHELL" --host 127.0.0.1 --port 27017 \
         --username "$MONGO_DB_USER" --password \
@@ -120,6 +122,7 @@ alias mdb-prompt='mdb_prompt'
 # @example mdb_eval 'db.users.countDocuments()'
 # @example mdbe 'db.orders.find({}, {name: 1}).limit(5)'
 mdb_eval() {
+    ui_help "usage: mdb_eval '<js expression>'" "$@" && return 0
     [ -n "$1" ] || { log_err "Usage: mdb_eval '<js expression>'"; return 1; }
     mdb --quiet --eval "$1"
 }
@@ -144,6 +147,7 @@ _mdb_safe_arg() {
 # @example mdb_collections order
 # @example mdb-collections '^user'
 mdb_collections() {
+    ui_help "usage: mdb_collections [name-regex]" "$@" && return 0
     if [ -z "$1" ]; then
         mdb_eval 'db.getCollectionNames().sort().join("\n")'
     else
@@ -163,6 +167,7 @@ alias mdb-collections='mdb_collections'
 # @example mdb_counts
 # @example mdb_counts orders
 mdb_counts() {
+    ui_help "usage: mdb_counts [collection]" "$@" && return 0
     if [ -z "$1" ]; then
         mdb_eval 'db.getCollectionNames().sort().forEach(c => print(c + ": " + db[c].countDocuments({})))'
     else
@@ -179,6 +184,7 @@ alias mdb-counts='mdb_counts'
 # @example mdb_size
 # @example mdb_size orders
 mdb_size() {
+    ui_help "usage: mdb_size [collection]" "$@" && return 0
     if [ -z "$1" ]; then
         mdb_eval 'JSON.stringify(db.stats(1024*1024), null, 2)'
     else
@@ -199,6 +205,7 @@ alias mdb-size='mdb_size'
 # @example mdb_indexes
 # @example mdb_indexes orders
 mdb_indexes() {
+    ui_help "usage: mdb_indexes [collection]" "$@" && return 0
     if [ -z "$1" ]; then
         mdb_eval 'db.getCollectionNames().sort().forEach(c => { db[c].getIndexes().forEach(i => { if (i.name === "_id_") { return } var f = []; if (i.unique) { f.push("unique") } if (i.sparse) { f.push("sparse") } if (i.partialFilterExpression) { f.push("partial") } if (i.expireAfterSeconds !== undefined) { f.push("ttl=" + i.expireAfterSeconds) } print(c + "." + i.name + " " + JSON.stringify(i.key) + (f.length ? " [" + f.join(",") + "]" : "")) }) })'
     else
@@ -215,6 +222,7 @@ alias mdb-indexes='mdb_indexes'
 # @example mdb_ops
 # @example mdb_ops orders
 mdb_ops() {
+    ui_help "usage: mdb_ops [namespace-regex]" "$@" && return 0
     if [ -z "$1" ]; then
         mdb_eval 'JSON.stringify(db.currentOp(), null, 2)'
     else
@@ -232,6 +240,7 @@ alias mdb-ops='mdb_ops'
 # @example mdb_migrate status
 # @example mdb-migrate create add_user_index
 mdb_migrate() {
+    ui_help "usage: mdb_migrate <status|up|down|create <name>>" "$@" && return 0
     [ -n "$1" ] || { log_err "Usage: mdb_migrate <status|up|down|create <name>>"; return 1; }
     _mongo_need_config || return 1
     local sub="$1"; shift
@@ -254,6 +263,7 @@ alias mdb-migrate-down='mdb_migrate down'
 # @example mdb_dump
 # @example mdb_dump ~/mongo-backup/before_migration.archive.gz
 mdb_dump() {
+    ui_help "usage: mdb_dump [archive.gz]   default: ${MONGO_BACKUP_DIR}/<db>_<time>.archive.gz" "$@" && return 0
     local uri archive
     uri=$(_mongo_uri "$MONGO_DB_NAME") || return 1
     archive="${1:-${MONGO_BACKUP_DIR}/${MONGO_DB_NAME}_$(date +%F_%H%M%S).archive.gz}"
@@ -302,6 +312,7 @@ alias mdb-dump='mdb_dump'
 # @example mdb_restore ~/mongo-backup/myapp_2026-08-12_144500.archive.gz --dry
 # @example mdb_restore ~/mongo-backup/myapp_2026-08-12_144500.archive.gz --drop
 mdb_restore() {
+    ui_help "usage: mdb_restore [archive.gz] [--drop|--dry]" "$@" && return 0
     local uri archive="$1" mode="$2" reply
     local extra_args=()
 
@@ -392,6 +403,7 @@ alias mdb-backups='ls -lhtr "$MONGO_BACKUP_DIR" 2>/dev/null || log_warn "No back
 # @example mongo_status
 # @example mgs
 mongo_status() {
+    ui_help "usage: mongo_status   service, connection, pending migrations" "$@" && return 0
     log_head "MongoDB Status"
     echo ""
 

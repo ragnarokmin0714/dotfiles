@@ -43,6 +43,8 @@ dotfiles() {
         log_err "DOTFILES_ROOT is unset or has no install.sh -- run install.sh from your checkout once"
         return 1
     fi
+    # Help needs no root, so it asks for no password
+    if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then bash "$root/install.sh" -h; return; fi
     $SUDO bash "$root/install.sh" "$@"
 }
 
@@ -51,6 +53,7 @@ dotfiles() {
 #              through the dotfiles hook.
 # @example rs
 reload_shell() {
+    ui_help "usage: reload_shell   re-source ${SYS_BASHRC}, which reloads this library" "$@" && return 0
     if [[ -f "$SYS_BASHRC" ]]; then
         # shellcheck disable=SC1090
         source "$SYS_BASHRC" && log_ok "Reloaded ${SYS_BASHRC}"
@@ -84,6 +87,7 @@ alias sss='ss -tulpn'
 #              bridge. Empty when there is none; never fails, since the prompt calls it.
 # @example get_ip
 get_ip() {
+    ui_help "usage: get_ip   this host's address on its default route" "$@" && return 0
     local ip=""
     if command -v ip &>/dev/null; then
         ip=$(ip -4 route get 1.1.1.1 2>/dev/null \
@@ -126,6 +130,7 @@ _ntp_service() {
 #              show its tracking state. Non-interactive: safe unattended (ntp-sync.sh).
 # @example ntp-sync
 ntp_sync() {
+    ui_help "usage: ntp_sync   restart the NTP daemon and show its state" "$@" && return 0
     local svc
     svc=$(_ntp_service) || { log_err "No active NTP service found (chronyd / systemd-timesyncd)"; return 1; }
     log_warn "Restarting ${svc}..."
@@ -141,6 +146,7 @@ alias ntp-sync='ntp_sync'
 # @description Clock and NTP state: timedatectl, plus the active daemon's own view.
 # @example ntp-status
 ntp_status() {
+    ui_help "usage: ntp_status   clock and NTP daemon state" "$@" && return 0
     timedatectl status
     echo ""
     case "$(_ntp_service)" in
@@ -156,6 +162,7 @@ alias ntp-status='ntp_status'
 #              show the result. For a clock that drifted because NTP was off.
 # @example ntp-fix
 ntp_fix() {
+    ui_help "usage: ntp_fix   turn NTP on and restart its daemon" "$@" && return 0
     $SUDO timedatectl set-ntp true || { log_err "timedatectl set-ntp true failed"; return 1; }
     local svc
     svc=$(_ntp_service) || { log_err "NTP enabled, but no NTP daemon is running"; return 1; }
@@ -278,6 +285,7 @@ tz() {
 # @example fp "fileA* fileB*" . f 2
 # @example fp ~/.claude/.claude.json
 find_path() {
+    ui_help "usage: find_path \"<pattern> [pattern...]\" [path] [type] [depth]" "$@" && return 0
     local pattern="${1:-}" path="${2:-.}" type="${3:-}" depth="${4:-}"
 
     if [[ $# -gt 1 && "$2" != /* && "$2" != "." && "$2" != ".." && ! "$2" =~ ^[fdle]$ ]]; then
@@ -348,6 +356,7 @@ alias fp='find_path'
 #              caches warm up again. Standard kernel interface, any distro.
 # @example fm
 free_mem() {
+    ui_help "usage: free_mem   sync, then drop the page cache (needs root)" "$@" && return 0
     local before after
     before=$(free -m | awk '/^Mem:/ {print $7}')
     log_step "Memory before release:"
@@ -627,6 +636,7 @@ alias sps='sys_patch_status'
 # @param -n | --dry-run  flag  Show what would run, change nothing
 # @example sys-maint -n
 sys_maintain() {
+    ui_help "usage: sys_maintain [-y] [-n]   sys_update, clean_up_disk, sys_patch_status" "$@" && return 0
     local rc=0 dry=0 arg
     for arg in "$@"; do
         if [[ "$arg" == -n || "$arg" == --dry-run ]]; then dry=1; fi

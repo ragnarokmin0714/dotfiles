@@ -23,6 +23,7 @@ alias nginx-stop='$SUDO systemctl stop nginx'
 # @example nginx_status
 # @example ngs
 nginx_status() {
+    ui_help "usage: nginx_status   version, config test, service state" "$@" && return 0
     log_head "Nginx Status"
     echo ""
 
@@ -54,6 +55,7 @@ alias nginx-status='nginx_status'
 # @example nginx_test_reload
 # @example ngtr
 nginx_test_reload() {
+    ui_help "usage: nginx_test_reload   test the config, reload only if it passes" "$@" && return 0
     log_warn "Testing nginx config..."
     if $SUDO nginx -t 2>&1; then
         log_warn "Reloading nginx..."
@@ -80,6 +82,7 @@ alias nginx-test-reload='nginx_test_reload'
 # @example nginx_log access 404
 # @example nginx_log both "POST /api"
 nginx_log() {
+    ui_help "usage: nginx_log [access|error|both] [grep-pattern]" "$@" && return 0
     local target="${1:-both}"
     local filter="$2"
     local access_log="/var/log/nginx/access.log"
@@ -118,6 +121,7 @@ alias nginx-log='nginx_log'
 # @example nginx_vhost_list
 # @example ngvl
 nginx_vhost_list() {
+    ui_help "usage: nginx_vhost_list   the enabled virtual hosts" "$@" && return 0
     # Ubuntu ships an (empty) conf.d too, so pick by family, not by what exists
     local conf_dir=/etc/nginx/conf.d
     [[ "$OS_FAMILY" == debian ]] && conf_dir=/etc/nginx/sites-enabled

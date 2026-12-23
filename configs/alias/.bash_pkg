@@ -403,6 +403,7 @@ alias pkg-enable-epel='pkg_enable_epel'
 # @example pkg_unused -s 50      # only the big ones
 # @example pkg_unused -a -q      # full inventory, no dnf pass
 pkg_unused() {
+    ui_help "usage: pkg_unused [-s <MB>] [-a] [-q]" "$@" && return 0
     local min_size=5 show_all=false quick=false
     local engine="${BASH_SOURCE[0]%/*}/pkg_usage.py"
 
@@ -415,7 +416,7 @@ pkg_unused() {
                 min_size="$2"; shift 2 ;;
             -a | --all)      show_all=true; shift ;;
             -q | --quick)    quick=true; shift ;;
-            *) log_err "Usage: pkg_unused [-s <MB>] [-a] [-q]"; return 1 ;;
+            *) log_err "Unknown option: $1 -- usage: pkg_unused [-s <MB>] [-a] [-q]"; return 1 ;;
         esac
     done
 
@@ -576,6 +577,7 @@ alias toolkit='sys_toolkit'
 # @example ensure_shfmt        # install shfmt if missing
 # @example ensure_shfmt -f     # force reinstall / upgrade to latest
 ensure_shfmt() {
+    ui_help "usage: ensure_shfmt [-f]   install shfmt; -f reinstalls or upgrades" "$@" && return 0
     local force=false
     [[ "${1:-}" == "-f" || "${1:-}" == "--force" ]] && force=true
 

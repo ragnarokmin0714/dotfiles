@@ -75,6 +75,7 @@ alias nvm-cc='nvm cache clear'
 # @param $1 string  Version pattern, e.g. 22.23 or v20
 # @example nvm-find 22.23
 nvm_find() {
+    ui_help "usage: nvm_find <version-pattern>   e.g. nvm_find 22.23" "$@" && return 0
     [[ -n "${1:-}" ]] || { log_err "usage: nvm_find <version-pattern>   e.g. nvm_find 22.23"; return 1; }
     _nvm_need || return 1
     nvm ls-remote | grep -i -- "$1"
@@ -88,6 +89,7 @@ alias nvm-find='nvm_find'
 # @example nvm-i            # menu
 # @example nvm-i 22
 nvm_install() {
+    ui_help "usage: nvm_install [version]   no version: a menu" "$@" && return 0
     _nvm_need || return 1
     local target="${1:-}"
     if [[ -z "$target" ]]; then
@@ -122,6 +124,7 @@ alias nvm-i='nvm_install'
 # @example nvm-uni          # menu
 # @example nvm-uni v18.20.4
 nvm_uninstall() {
+    ui_help "usage: nvm_uninstall [version...]   none: a menu" "$@" && return 0
     _nvm_need || return 1
     local current ver
     current="$(nvm current 2>/dev/null)"
@@ -161,6 +164,7 @@ alias nvm-uni='nvm_uninstall'
 # @example nvm-up 22.23.1
 # @example nvm-up -m v20
 nvm_upgrade() {
+    ui_help "usage: nvm_upgrade [version | -m [filter]]   default: ./.nvmrc" "$@" && return 0
     _nvm_need || return 1
     if [[ "${1:-}" == -m || "${1:-}" == --select ]]; then
         shift

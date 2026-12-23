@@ -111,7 +111,16 @@ run "gds without indices fails with usage and drops nothing" - \
 echo ""
 echo "== commands =="
 run "every public command has its alias" - 'for a in pi pe prm toolkit sup sps sys-alerts clock-skew os-upgrade cud chc dut ds dg gfm gpcb gswp gcr gds gcmb grd gfl amend rs fp fm ngs nvm-i nvm-up devtest headless win-clippy; do alias "$a" >/dev/null; done'
-run "-h prints usage and succeeds" - 'for f in sys_update sys_patch_status sys_alerts clock_skew os_upgrade clean_up_disk clean_home_caches sys_toolkit pkg_install run_project stop_dev tz git_clean_merged git_drop_stashes sys_devtest run_headless win_clippy; do $f -h | grep -q usage; done'
+# Every function an alias points at is a command. One that ignores -h does its work
+# instead: free_mem dropped the caches, ntp_sync restarted the service. Left out are the
+# menus and the prompt's segment: parts for other code, not commands.
+run "every command answers -h with its usage, and only that" - \
+    'curl() { echo "ran curl"; }; sudo() { echo "ran sudo"; }; SUDO=sudo; n=0; bad=""
+     for f in $(alias -p | sed -nE "s/^alias [^=]+=.([a-z][a-z0-9_]*).*/\1/p" | sort -u) mdb tz; do
+         case "$f" in multiselect | radioselect | git_prompt) continue ;; esac
+         declare -F "$f" >/dev/null || continue
+         n=$((n + 1)); out=$("$f" -h 2>&1) && [[ "$out" == "usage: $f"* && "$out" != *"ran "* ]] || bad+=" $f"
+     done; echo "of $n, without usage:$bad"; (( n > 50 )) && [[ -z "$bad" ]]'
 run "unknown options are refused" - '! sys_update --bogus 2>/dev/null && ! sys_patch_status --bogus 2>/dev/null && ! clean_up_disk --bogus 2>/dev/null && ! os_upgrade --bogus 2>/dev/null'
 # A kernel security fix is a new package (linux-image-<next ABI>): plain upgrade keeps it back
 run "apt upgrade installs new packages, removes none" "OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04" \

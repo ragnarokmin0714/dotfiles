@@ -37,7 +37,7 @@ if [[ $- == *i* ]]; then prompt_enable; sys_alerts; fi
 
 # Option letters across these modules: a letter keeps one meaning everywhere, so habits
 # carry over between commands. Check this list before adding an option.
-#   -h, --help      print usage
+#   -h, --help      print usage (every command; ui_help for one with no parser of its own)
 #   -n, --dry-run   show what would happen, change nothing
 #   -y, --yes       answer yes to every confirmation
 #   -p, --package   package name, takes a value              (pkg_installed / ensure / remove)

@@ -34,6 +34,18 @@ UI_ASSUME_YES="${UI_ASSUME_YES:-0}"
 # @example ui_tty || { log_err "usage: ..."; return 1; }
 ui_tty() { [[ -t 0 ]]; }
 
+# @name ui_help
+# @description Print USAGE and succeed when the first argument asks for help. For
+#              commands with no option parser of their own: without it, asking free_mem
+#              for help dropped the caches.
+# @param $1    string  Usage text
+# @param $2..  string  The command's own arguments
+# @example ui_help "usage: free_mem   drop the page cache" "$@" && return 0
+ui_help() {
+    [[ "${2:-}" == -h || "${2:-}" == --help ]] || return 1
+    printf '%s\n' "$1"
+}
+
 # @name confirm
 # @description Ask a y/N question; succeed only on an explicit y. Answers yes at once
 #              under UI_ASSUME_YES=1. With no terminal it answers NO and says why --
