@@ -13,7 +13,7 @@ $ARGUMENTS picks the session; with none, go by Taipei time now:
 | `盤中` / `intraday` | 09:00–13:30 | 盤中 |
 | `盤後` / `close` | after 13:30, and on non-trading days | 盤後 |
 
-`--date YYYYMMDD` runs `python3 -I scripts/risk.py --date YYYYMMDD` for a past day instead: relay that report and add the 白話說明 of step 4, no live context, no saved briefing.
+`--date YYYYMMDD` runs `python3 -I scripts/risk.py --date YYYYMMDD` for a past day instead: relay that report and add the 為什麼漲跌 and 白話說明 of step 4, no live context, no saved briefing.
 
 `週` / `week` and `月` / `month` write the weekly or monthly summary instead of a briefing: follow 「週總結、月總結」 below and skip the Steps.
 
@@ -66,6 +66,14 @@ Roger asked for them on 2026-12-11. `scripts/risk_summary.py` writes the tables 
    - Any figure that cannot be fetched is 「資料未提供」. Never fill it from memory.
 4. **Write the briefing.**
    - Lead with the lights table and 組合判讀, copied verbatim from the report.
+   - **為什麼漲跌** (盤後 and `--date` only; Roger asked for it on 2026-12-23: numbers first, the press as a lead to test). Run `python3 -I scripts/why.py --date <資料日 YYYYMMDD>` in `~/financer`.
+     - It prints one line 「不到 2%，不查原因」 on a quiet day: copy that line, search no news, and skip the rest of this item. `exit=1`: that day's quotes are not out yet; say so. `exit=3`: say which sources were missing.
+     - Copy its 結果 table and its 「算不算異常」 line verbatim, and link `data/why/<資料日>.md`.
+     - Then a table 「媒體的說法，用數字對一次」: search once for why the TAIEX moved, and take at most three causes. One row each: the cause; its source links, and whether several outlets name it or only one; when it was published (Taipei time) against when check 2 says the move happened; the figure that bears on it; and 支持, 部分支持, 不支持 or 無法驗證.
+       - News that came out after the move cannot be its cause: 不支持.
+       - Match each cause to a check: chip or AI news → 3 and the sector lines of 1; US stocks or interest rates → 4; profit-taking or a rebound → 5; one company or sector → 1, and the sectors that led the stretch in 2. A cause that explains the open but not the stretch in 2 is 部分支持.
+       - When no check bears on a cause, it is 無法驗證, however many outlets repeat it. Do not make up a new test for it.
+     - Then two to four plain lines: what the numbers support, where the fall or rise was concentrated, what stays unexplained, and whether the size is unusual lately. 「原因不明」 is a complete answer. Write 「數字支持」, never that something was proven to cause the move.
    - Then the report's 參考指標 in one short table: 位置 (how far below the 250-day high, above or below 年線), 乖離 (the close against 月線 and 季線), 連漲連跌 (today's run, and its row of the next-day table next to 任一天), 市場寬度 (stocks up / down), 估值 (latest monthly P/E, its percentile and the rough estimate for today) and KD (K, D, state). For each, put the bold row for today's state next to the 任一天 row. They have no lights: present them as what followed that state in the past, never as a signal to buy or sell.
    - Then what changed since the previous trading day: lights that switched, foreign flows, 投信, 自營商, margin. Add the month-to-date row of the report's 誰在買 table (外資, 投信, 自營商, 其他) and, in the first briefing of a month, last month's row too. For the maintenance ratio, lower is worse; say which way it moved in those words.
    - Then the live context table, with each figure's source and time.
@@ -84,6 +92,7 @@ Roger asked for them on 2026-12-11. `scripts/risk_summary.py` writes the tables 
    - End with a 「白話說明」 section (Roger asked for one in every briefing, 2026-12-08), so he can read the tables without the jargon:
      - Use only figures already in the briefing: no new lookups or numbers, and no buy/sell, target-price or entry/exit wording.
      - Go through the four questions of `~/financer/docs/reading-guide.md` §六 4 in order: 誰在賣 (①②), 錢走了沒 (⑥), 散戶退了沒 (③④⑧), 開頭還是尾聲 (⑤④). Give one plain line each with today's numbers. Reuse that guide's 夜市 wording (外資 is the biggest stall, 融資 is retail borrowing to set up a stall, VIX is the fear thermometer) so the explanations stay the same from day to day.
+     - When the briefing has a 為什麼漲跌 section with a result, open with one plain line on it: what the numbers support and what stays unexplained.
      - Then the 參考指標. For each, say whether today's bold row differs from 任一天, or that it 「沒多說什麼」. Keep 再跌 ≥ 5% 的機率 (how bumpy the next month may be) apart from 20 日後平均 (direction). Say that an average is not a forecast.
      - If a scenario was tracked, give one plain line on it: which signals point its way and which point against it.
      - Close with one sentence that names the situation (for example 「外資撤資型」, or 「散戶融資還沒退，恐慌已經有了」) and the one thing to watch. When that is the 150% line, use the basket-and-index wording above.
