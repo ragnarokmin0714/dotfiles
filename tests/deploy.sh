@@ -198,14 +198,23 @@ check "the user's own cargo settings survive a redeploy" grep -qx 'jobs = 4' "$C
 check "...and the mold table is there once" test "$(grep -cxF "$TABLE" "$CARGO_CFG")" = 1
 out=$(deploy "$GD" gamedev)
 check "a second gamedev run changes nothing" test "$(changes "$out")" = 0
+# Every way of writing it: the first one with a comment behind it was missed at first,
+# and the table was then there twice
 GO="$TMP/gamedev-own"
 seed "$GO"
 mkdir -p "$GO/home/tester/.cargo"
-printf '%s\nlinker = "gcc"\n' "$TABLE" > "$GO/home/tester/.cargo/config.toml"
-before=$(md5sum < "$GO/home/tester/.cargo/config.toml")
+X="$(uname -m)-unknown-linux-gnu" n=0
+for own in "$TABLE # mine"$'\nlinker = "gcc"' "[ target.\"$X\" ]"$'\nlinker = "gcc"' \
+    "target.$X.linker = \"gcc\"" "[target]"$'\n'"$X = { linker = \"gcc\" }"; do
+    n=$((n + 1))
+    printf '%s\n' "$own" > "$GO/home/tester/.cargo/config.toml"
+    out=$(deploy "$GO" gamedev)
+    check "a target of the user's own is not doubled ($n)" test "$(< "$GO/home/tester/.cargo/config.toml")" = "$own"
+    check "...and they are told how to add mold themselves" grep -q 'already has its own' <<< "$out"
+done
+printf '%s\n' "# $TABLE" '[build]' "target = \"$X\"" > "$GO/home/tester/.cargo/config.toml"
 out=$(deploy "$GO" gamedev)
-check "a target table of the user's own is not doubled" test "$(md5sum < "$GO/home/tester/.cargo/config.toml")" = "$before"
-check "...and they are told how to add mold themselves" grep -q 'already has its own' <<< "$out"
+check "one only named in a comment or as the build target does not stop it" grep -qxF "$TABLE" "$GO/home/tester/.cargo/config.toml"
 
 # --- 4. Refusals ----------------------------------------------------------------------------
 echo ""
@@ -283,6 +292,10 @@ for fam in "debian ubuntu 24.04 runc slirp4netns" "debian ubuntu 26.04 runc pass
     for p in $need; do grep "install -y" <<< "$out" | grep -qw -- "$p" || absent+=" $p"; done
     check "...and the install names: ${need}" test -z "$absent"
 done
+# Its packages are in EPEL, not in RHEL itself
+out=$(OS_FAMILY=rhel OS_ID=rocky OS_VERSION=9.4 PATH="$TMP/bare:$PATH" bash "$ROOT/install.sh" -n --root "$D" gamedev 2>&1)
+check "rhel: EPEL comes first, then all five packages" test \
+    "$(grep -oE 'epel-release|blender ffmpeg-free gettext clang mold' <<< "$out" | head -1) $(grep -c 'blender ffmpeg-free gettext clang mold' <<< "$out")" = "epel-release 1"
 check "a dry run writes nothing, even into its sandbox" test -z "$(find "$D" -type f)"
 
 # --- claude: settings.json is also written by Claude Code, so a deploy may undo a choice

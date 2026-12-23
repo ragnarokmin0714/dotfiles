@@ -3,16 +3,18 @@
 # @order  66
 # @manual
 #
-# Opt-in: only the machine games are built on needs it (chonkGene: 3D models scripted in
-# Blender, sound clips cut with ffmpeg, translations checked with msgfmt). Everything
-# comes from the distro's own repositories; none of it runs as a service or opens a port.
-# The RHEL family carries none of blender, ffmpeg or mold in its own repositories (only
-# third-party ones such as RPM Fusion): PKG_NAME_MAP skips them there with a warning,
-# and adding such a repository is left to the admin.
+# Opt-in: only the machine games are built on needs it (3D models scripted in Blender,
+# sound clips cut with ffmpeg, translations checked with msgfmt). Everything comes from
+# the distro's own repositories, on the RHEL family with EPEL, where ffmpeg is
+# ffmpeg-free; none of it runs as a service or opens a port.
 # Rust: once clang and mold are on the host, DEPLOY_USER's ~/.cargo/config.toml gets a
 # managed block linking this machine's own target through mold (much quicker relinks).
-# A [target.<triple>] table the user already has there is never overridden -- TOML
-# forbids the same table twice, so the block is skipped with a warning instead.
+# Settings the user already has there for that target are never overridden -- TOML
+# forbids the same table twice, and cargo then refuses to run at all, so the block is
+# skipped with a warning instead.
+# The price: cargo takes rustflags from one place only, and a target's come before
+# [build]'s. A project that sets [build] rustflags has to move them to its own
+# [target.<triple>], which cargo adds to these.
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/core.sh"
 df_module_start
 df_need_root
@@ -21,7 +23,7 @@ GAMEDEV_PACKAGES=(blender ffmpeg gettext clang mold)
 
 case "$PKG_MGR" in
     apt) df_run apt-get update -qq ;;
-    dnf) df_run dnf makecache -q ;;
+    dnf) pkg_enable_epel "${DF_N[@]}"; df_run dnf makecache -q ;;
 esac
 pkg_install "${DF_N[@]}" "${GAMEDEV_PACKAGES[@]}"
 
@@ -37,18 +39,25 @@ fi
 
 df_block_check "$cfg" cargo-mold
 target=$(df_path "$cfg")
-# The user's own table for this target, outside our block (spaces and quotes aside)
-if [[ -f "$target" ]] && awk -v want="[target.${triple}]" '
+# The user's own settings for this target, outside our block, in any way TOML can write
+# them: [target.X], target.X.linker = ..., or X.linker = ... / X = {...} under [target]
+if [[ -f "$target" ]] && awk -v x="$triple" '
         $0 == "# >>> dotfiles:cargo-mold >>>" { skip = 1; next }
         $0 == "# <<< dotfiles:cargo-mold <<<" { skip = 0; next }
-        !skip { line = $0; gsub(/[ \t"]/, "", line); if (line == want) found = 1 }
+        !skip {
+            line = $0; sub(/#.*/, "", line); gsub(/[ \t"\047]/, "", line)
+            if (line == "[target." x "]") found = 1
+            sub(/^target\./, "", line)
+            if (index(line, x ".") == 1 || index(line, x "=") == 1) found = 1
+        }
         END { exit !found }' "$target"; then
-    log_warn "${cfg} already has its own [target.${triple}] -- mold not added; to use it, put there:"
+    log_warn "${cfg} already has its own settings for ${triple} -- mold not added; to use it, put there:"
     log_warn "  linker = \"clang\"  and  rustflags = [\"-C\", \"link-arg=-fuse-ld=mold\"]"
     exit 0
 fi
 
-df_block "$cfg" cargo-mold "[target.${triple}]
+df_block "$cfg" cargo-mold "# While these rustflags are here, cargo ignores a project's [build] rustflags
+[target.${triple}]
 linker = \"clang\"
 rustflags = [\"-C\", \"link-arg=-fuse-ld=mold\"]"
 
