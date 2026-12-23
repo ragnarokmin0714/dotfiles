@@ -1106,12 +1106,13 @@ alias run-prod='run_project start:prod'
 _listening_ports() {
     ss -tlnpH 2>/dev/null | awk '{
         n = split($4, a, ":"); port = a[n]
-        if (match($0, /pid=[0-9]+/)) {
-            pid = substr($0, RSTART + 4, RLENGTH - 4)
-            cmd = "?"; if (match($0, /\(\("[^"]+"/)) cmd = substr($0, RSTART + 3, RLENGTH - 4)
-            print port "\t" pid "\t" cmd
+        rest = $0                       # users:(("node",pid=7,fd=3),("node",pid=8,fd=3))
+        while (match(rest, /"[^"]*",pid=[0-9]+/)) {
+            split(substr(rest, RSTART + 1, RLENGTH - 1), who, "\",pid=")
+            print port "\t" who[2] "\t" who[1]
+            rest = substr(rest, RSTART + RLENGTH)
         }
-    }' | sort -u -n
+    }' | sort -u -k1,1n -k2,2n
 }
 
 # @name stop_dev
@@ -1135,6 +1136,7 @@ stop_dev() {
     done
 
     local -a rows
+    local picked=""
     mapfile -t rows < <(_listening_ports)
     if [[ -z "$port" ]]; then
         if ui_tty && (( ${#rows[@]} )); then
@@ -1147,19 +1149,22 @@ stop_dev() {
                 (( i++ ))
             done
             radioselect pick "Stop which listener?" "$cur" "${labels[@]}" || { log_info "Cancelled"; return 0; }
-            port=$(cut -f1 <<< "${rows[$pick]}")
+            IFS=$'\t' read -r port picked cmd <<< "${rows[$pick]}"
         else
             port=3001
         fi
     fi
 
-    local pid
-    pid=$(printf '%s\n' "${rows[@]}" | awk -F'\t' -v p="$port" '$1 == p {print $2; exit}')
-    if [[ -z "$pid" ]]; then
+    if [[ -z "$picked" ]]; then
+        picked=$(printf '%s\n' "${rows[@]}" | awk -F'\t' -v p="$port" '$1 == p {print $2}')
+    fi
+    if [[ -z "$picked" ]]; then
         log_info "No visible process listening on port ${port}"
         return 1
     fi
-    log_info "Sending SIG${sig} to pid ${pid} (port ${port})"
-    kill -s "$sig" "$pid"
+    local -a pids
+    mapfile -t pids <<< "$picked"
+    log_info "Sending SIG${sig} to pid ${pids[*]} (port ${port})"
+    kill -s "$sig" "${pids[@]}"
 }
 alias stop-dev='stop_dev'

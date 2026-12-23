@@ -247,6 +247,12 @@ run "a password with @ : / % or a space reaches the server whole" - \
     'MONGO_PROJECT_DIR=$(mktemp -d) MONGO_DB_NAME=app MONGO_DB_USER="a@b" MONGO_SHELL=echo
      echo "MONGO_DB_KEY=\"p@s:s/w%r dé\"" > "$MONGO_PROJECT_DIR/.env.local"
      [[ "$(mdb --quiet)" == "mongodb://a%40b:p%40s%3As%2Fw%25r%20d%C3%A9@127.0.0.1:27017/app --quiet" ]]'
+run "stop_dev signals every process on the port, and no other" - \
+    'ss() { echo "LISTEN 0 511 *:3001 *:* users:((\"node\",pid=71,fd=3),(\"node\",pid=72,fd=3))"
+            echo "LISTEN 0 511 127.0.0.1:3001 *:* users:((\"vite\",pid=73,fd=9))"
+            echo "LISTEN 0 511 [::1]:3001 *:* users:((\"vite\",pid=73,fd=8))"
+            echo "LISTEN 0 511 *:80 *:* users:((\"nginx\",pid=9,fd=6))"; }
+     kill() { echo "kill $*"; }; out=$(stop_dev 3001); grep -qx "kill -s TERM 71 72 73" <<< "$out"'
 # White or bright yellow text disappears on a light terminal
 run "the prompt has no text that a light or a dark terminal would swallow" - \
     'cd "'"$REPO"'"; build_ps1; ! grep -qE "\[(37|93|97)m" <<< "$PS1"; [[ "$PS1" == *$'"'\\e[39m'"'* ]]'
