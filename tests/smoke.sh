@@ -243,6 +243,9 @@ run "prompt hook is added once and keeps PROMPT_COMMAND" - 'PROMPT_COMMAND=title
 run "build_ps1 sets a prompt" - 'build_ps1; [[ $PS1 == *"\\W"* ]]'
 # $(...) and `...` are legal in a branch name, and a clone checks the remote's branch out
 # by itself: entering a stranger's repository must not run what it is called.
+# White or bright yellow text disappears on a light terminal
+run "the prompt has no text that a light or a dark terminal would swallow" - \
+    'cd "'"$REPO"'"; build_ps1; ! grep -qE "\[(37|93|97)m" <<< "$PS1"; [[ "$PS1" == *$'"'\\e[39m'"'* ]]'
 run "a branch name is shown, never run" - \
     'cd "$(mktemp -d)"; git init -q
      for name in "\$(touch\${IFS}PWNED)" "x\`touch\${IFS}PWNED\`" "a\$HOME"; do

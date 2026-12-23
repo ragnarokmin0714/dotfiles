@@ -6,6 +6,9 @@
 #   git_prompt renders the branch segment; build_ps1 assembles PS1 before every
 #   prompt; prompt_enable hooks it into PROMPT_COMMAND. The entry point calls
 #   prompt_enable for interactive shells only.
+#   The terminal may be light or dark, and only it knows. So plain text keeps the
+#   terminal's own colour, and nothing is white or bright yellow, which a white
+#   background swallows; a coloured background gets black text.
 #   Depends on .bash_env (STYLE) and, at prompt time, get_ip (.bash_functions).
 
 # @name styled
@@ -13,12 +16,12 @@
 #              bash leaves it out of the prompt width -- for prompt strings only; plain
 #              output uses the raw STYLE codes.
 # @param -t  | --text        string  Text to style (default: "")
-# @param -fg | --foreground  string  Foreground STYLE key (default: fg_white)
+# @param -fg | --foreground  string  Foreground STYLE key (default: fg_default)
 # @param -bg | --background  string  Background STYLE key (default: none)
 # @param -st | --style       string  Font-style STYLE key (default: none)
 # @example styled -t "\u" -fg fg_yellow -st bold
 styled() {
-    local text="" fg="${STYLE[fg_white]}" bg="" st=""
+    local text="" fg="${STYLE[fg_default]}" bg="" st=""
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -t  | --text)       text="$2";         shift 2 ;;
@@ -91,15 +94,15 @@ git_prompt() {
     if (( ahead > 0 && behind > 0 )); then
         symbols+="⇕${ahead}↑${behind}↓"
     elif (( ahead > 0 )); then
-        symbols+=$(styled -t "↑${ahead}" -fg fg_bright_green)
+        symbols+=$(styled -t "↑${ahead}" -fg fg_green)
     elif (( behind > 0 )); then
-        symbols+=$(styled -t "↓${behind}" -fg fg_bright_red)
+        symbols+=$(styled -t "↓${behind}" -fg fg_red)
     fi
 
     git rev-parse --verify --quiet refs/stash >/dev/null && symbols+="⚑"
-    [[ -z "$symbols" ]] && symbols=$(styled -t "✔" -fg fg_bright_green)
+    [[ -z "$symbols" ]] && symbols=$(styled -t "✔" -fg fg_green)
 
-    branch=$(styled -t "$branch" -fg fg_bright_white -bg bg_yellow -st bold)
+    branch=$(styled -t "$branch" -fg fg_black -bg bg_yellow)
     hash=$(styled -t "$hash" -fg fg_yellow -st bold)
     echo "(${branch} ${hash} ${symbols})"
 }
@@ -113,16 +116,16 @@ alias git-prompt='git_prompt'
 build_ps1() {
     local user group host path ip git symbol
     user=$(styled -t '\u' -fg fg_yellow -st bold)
-    group=$(styled -t "$(id -gn)" -fg fg_bright_yellow)
-    host=$(styled -t '\h' -fg fg_bright_white -st dim)
-    path=$(styled -t '\W' -fg fg_bright_white)
+    group=$(styled -t "$(id -gn)" -fg fg_yellow)
+    host=$(styled -t '\h' -st dim)
+    path=$(styled -t '\W')
     ip=$(get_ip 2>/dev/null)
-    [[ -n "$ip" ]] && ip=$(styled -t "$ip" -fg fg_bright_white -bg bg_yellow -st bold)
+    [[ -n "$ip" ]] && ip=$(styled -t "$ip" -fg fg_black -bg bg_yellow)
     git=$(git_prompt)
     if (( EUID == 0 )); then
-        symbol=$(styled -t '#' -fg fg_bright_red -st bold)
+        symbol=$(styled -t '#' -fg fg_red -st bold)
     else
-        symbol=$(styled -t '\$' -fg fg_bright_white -st bold)
+        symbol=$(styled -t '\$' -st bold)
     fi
     PS1="[${user}(${group})@${host}:${ip} ${path}${git:+ ${git}}]${symbol} "
 }

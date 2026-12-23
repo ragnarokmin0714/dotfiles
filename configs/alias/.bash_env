@@ -283,6 +283,7 @@ STYLE=(
     [fg_magenta]=$'\e[35m'        [fg_bright_magenta]=$'\e[95m'
     [fg_cyan]=$'\e[36m'           [fg_bright_cyan]=$'\e[96m'
     [fg_white]=$'\e[37m'          [fg_bright_white]=$'\e[97m'
+    [fg_default]=$'\e[39m'        # the terminal's own text colour: readable on any background
 
     # ── background colors (standard / bright) ─────────────────────────────────
     [bg_black]=$'\e[40m'          [bg_bright_black]=$'\e[100m'
