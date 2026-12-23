@@ -1,6 +1,6 @@
 ---
-description: Audit a whole project (not just the diff) for security, performance, bugs, UI/UX, test gaps and structure; report ranked findings, change nothing until Roger picks
-argument-hint: "[project path or name] [資安|效能|bug|uiux|測試|結構 ...]"
+description: Audit a whole project (not just the diff) for security, performance, bugs, UI/UX, test gaps, structure and release setup; report ranked findings, change nothing until Roger picks
+argument-hint: "[project] [sec|perf|bug|ui|test|arch|release ...] [-A|--all] [-h|--help]"
 ---
 Audit the project as it stands today and report what is worth fixing. Work in the main context, no subagents. Reply in Traditional Chinese (Taiwan usage).
 
@@ -8,10 +8,33 @@ The built-in reviews look at a diff; this looks at the whole project. Do not rep
 
 ## Reading the request
 
-$ARGUMENTS is loose. Map it to:
+Arguments: `$ARGUMENTS`
+
+**Help.** With no arguments, or with `-h`, `--help` or `help`, print the block below exactly as it is and stop: no tool calls, no audit. An audit is expensive, so a bare `/audit` never starts one.
+
+```
+/audit [專案] [面向...]
+
+  sec      資安        test     測試
+  perf     效能        arch     結構
+  bug      錯誤        release  發布
+  ui       介面
+
+  -A, --all, all     七個面向全部跑
+  -h, --help, help   顯示這份說明
+
+例：/audit reelgene sec test    只看資安和測試
+    /audit reelgene             全部跑
+    /audit -A                   目前所在的專案，全部跑
+
+只出報告，你選編號之後才會動手修。
+```
+
+Otherwise read the arguments in any order:
 
 - **Project**: a path, or a name under `~/`. Default: the repository of the current directory. Not in a repository and no name given: ask which one, then stop.
-- **Aspects**: any of the six below, in Chinese or English. Default: all six.
+- **Aspects**: the names in the block, in English or Chinese, and obvious variants (`security`, `uiux`, `tests`, `效能`). Several run together. None given, or `-A`, `-a`, `--all`, `all`, `全部`: all seven.
+- **Anything else**: a sentence is extra guidance on what to look at; follow it. A lone word that looks like a mistyped project or aspect (`relgene`, `pref`): say which word, offer the closest match, and stop. Do not guess.
 
 ## Read-only until he picks
 
@@ -26,12 +49,13 @@ Do not edit, format, commit or add files in the project. Throwaway tests and scr
 
    | Aspect | Look for |
    | --- | --- |
-   | 資安 | Outside data used unchecked (files, network, clipboard, IPC); path traversal; commands or URLs built from input; checks that allow on error; secrets in the repository; `unsafe`; dependency advisories; CI permissions |
-   | 效能 | Work on the UI thread; locks held across I/O; repeated work or allocation in hot loops; memory or disk that only grows. Measure before claiming; without a measurement, mark it 未量測 |
-   | bug | State that can get out of step; swallowed errors; races; boundaries and empty input; saved data from an older version; code for a platform that CI does not run |
-   | UI/UX | Render the real screens and look at them (the project's own screenshot tool first, then egui_kittest or Playwright): light and dark, narrow window, every language, empty / loading / error states, keyboard use. If it cannot be rendered here, mark it 未實看 and report only what the code proves |
-   | 測試 | Behaviour that could break while the suite stays green; tests that cannot fail; ignored or flaky tests. Name the missing case, not a coverage figure |
-   | 結構 | Dependencies against the direction the project declares; duplicated logic; docs that contradict the code; dead code; files too big to change safely. Only where it has a cost you can name |
+   | sec 資安 | Outside data used unchecked (files, network, clipboard, IPC); path traversal; commands or URLs built from input; checks that allow on error; secrets in the repository; `unsafe`; known advisories in dependencies; personal data in logs or in a public repository |
+   | perf 效能 | Work on the UI thread; locks held across I/O; repeated work or allocation in hot loops; memory or disk that only grows. Measure before claiming; without a measurement, mark it 未量測 |
+   | bug 錯誤 | State that can get out of step; swallowed errors; races; boundaries and empty input; saved data lost when a write is cut short, or unreadable after an upgrade; code for a platform that CI does not run |
+   | ui 介面 | Render the real screens and look at them (the project's own screenshot tool first, then egui_kittest or Playwright): light and dark, narrow window, every language, empty / loading / error states, untranslated text, error messages that do not say what to do, keyboard use. If it cannot be rendered here, mark it 未實看 and report only what the code proves |
+   | test 測試 | Behaviour that could break while the suite stays green; tests that cannot fail; ignored or flaky tests. Name the missing case, not a coverage figure |
+   | arch 結構 | Dependencies against the direction the project declares; duplicated logic; docs that contradict the code; dead code; files too big to change safely. Only where it has a cost you can name |
+   | release 發布 | A release that can go out without passing the tests; builds that ignore the lockfile; CI permissions and unpinned actions; dependencies far behind or unmaintained; licences of dependencies and assets; version, tag and changelog that disagree |
 
 5. **Verify each finding.** Go back to the code and its callers, and try to prove the finding wrong. Reproduce bugs where you can. Then mark it: **已重現**, **已讀碼確認**, or **不確定** (say what would settle it). Drop anything you cannot tie to a line and a concrete consequence.
 
