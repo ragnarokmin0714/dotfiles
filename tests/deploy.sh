@@ -199,6 +199,11 @@ printf 'def f(x):\n    return x\n' > "$R/configs/alias/helper.py"
 V="$TMP/validate"
 seed "$V"
 bash "$R/install.sh" --root "$V" -y shell >/dev/null 2>&1
+echo "# DB_PASSWORD='x'" > "$R/config.local.sh"
+chmod 644 "$R/config.local.sh"
+check "a config.local.sh that others can read is reported" grep -q 'chmod 600' <<< "$(bash "$R/install.sh" --list 2>&1)"
+chmod 600 "$R/config.local.sh"
+check "...and one they cannot read is not" test "$(bash "$R/install.sh" --list 2>&1 | grep -c 'chmod 600')" = 0
 check "a Python helper in the library is deployed too" test -f "$V/etc/profile.d/.alias/helper.py"
 if command -v systemd-analyze >/dev/null; then
     if bash "$R/install.sh" --root "$V" -y maint >/dev/null 2>&1; then bad "a misspelt unit key stops the deploy"; else ok "a misspelt unit key stops the deploy"; fi

@@ -51,6 +51,12 @@ done
 # shellcheck source=lib/core.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/core.sh"
 
+# It holds passwords, and it was just run -- as root, on a real deploy
+local_config="$DOTFILES_ROOT/config.local.sh"
+if [[ -f "$local_config" && "$(stat -c %a "$local_config")" != *00 ]]; then
+    log_warn "Other users can open config.local.sh -- close it: chmod 600 ${local_config}"
+fi
+
 # --- Discover modules -------------------------------------------------------------
 declare -A desc=() order=() manual=()
 declare -a names=()

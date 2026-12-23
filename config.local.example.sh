@@ -2,7 +2,8 @@
 # @file config.local.example.sh
 # @brief Template for config.local.sh: this host's settings and secrets.
 # @description
-#   cp config.local.example.sh config.local.sh   # gitignored -- never committed
+#   install -m 600 config.local.example.sh config.local.sh   # gitignored -- never committed
+#   0600: it holds passwords, and install.sh runs it as root.
 #   Sourced after config.sh, so anything set here wins. Only set what differs.
 
 # DEPLOY_USER=roger
