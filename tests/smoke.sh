@@ -89,6 +89,20 @@ run "UI_ASSUME_YES=1 makes confirm say yes" - 'UI_ASSUME_YES=1 confirm "Proceed?
 run "ask fails instead of waiting" - '! ask v "Name"'
 run "radioselect cancels at end of input" - '! radioselect v "Pick" 0 a b c && [[ -z $v ]]'
 run "multiselect cancels at end of input" - '! multiselect v "Pick" a b c 2>/dev/null && [[ -z $v ]]'
+# A menu row that wraps, or a list longer than the screen, hides the title and the cursor:
+# the choice is then made blind. Keys come from a pipe; each frame starts at `clear`,
+# and so does the end of input, after the last one.
+WIDE='labels=(); for i in $(seq 1 30); do labels+=("$i 一個很長的中文標籤，比終端機的寬度還要長很多很多 and then some more"); done
+     export LINES=12 COLUMNS=40 LC_ALL=C.UTF-8; clear() { echo FRAME; }'
+run "multiselect keeps the title and the cursor on a small screen" - \
+    "$WIDE"'; out=$(printf "jjjjjjjjjjjjjjj " | { multiselect v "Pick some" "${labels[@]}" || :; })
+     last=$(awk "/^FRAME/ { shown = frame; frame = \"\"; next } { frame = frame \$0 \"\n\" } END { print shown }" <<< "$out")
+     (( $(wc -l <<< "$last") <= 12 )); grep -q "Pick some" <<< "$last"
+     grep -q "\[✔\] 16 " <<< "$last"; grep -q -- "-- 16/30, 1 selected --" <<< "$last"'
+run "menu rows are cut to the terminal's columns, wide characters counted as two" - \
+    "$WIDE"'; _ui_fit a 10 "短標籤"; [[ "$a" == "短標籤" ]]; _ui_fit a 9 "一二三四五"; [[ "$a" == "一二三四…" ]]
+     _ui_fit a 10 "一二三四五"; [[ "$a" == "一二三四五" ]]; _ui_fit a 5 "abcdef"; [[ "$a" == "abcd…" ]]
+     _ui_fit a 5 "abcde"; [[ "$a" == abcde ]]; _ui_fit a 9 "$(printf "a\tb\e[31m")"; [[ "$a" == "a b [31m" ]]'
 run "a git menu command fails with usage" - 'cd "'"$REPO"'"; out=$(git_switch_and_pull 2>&1) && exit 1; grep -q usage <<< "$out"'
 run "gds without indices fails with usage and drops nothing" - \
     'cd "'"$REPO"'"; [[ $(git stash list | wc -l) == 4 ]]; out=$(git_drop_stashes 2>&1) && exit 1

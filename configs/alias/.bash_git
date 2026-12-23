@@ -418,14 +418,6 @@ git_restore_deleted() {
         return 0
     fi
 
-    # multiselect renders every option on one cleared screen (no paging), so a
-    # large result set would scroll the cursor out of view. Make the user narrow
-    # the path instead of handing them an unusable menu.
-    if [[ ${#files[@]} -gt 40 ]]; then
-        log_warn "${#files[@]} deleted files under '${path}' -- the menu does not scroll."
-        confirm "Show them all anyway? Narrowing the path is usually better." || { log_info "Cancelled"; return 0; }
-    fi
-
     # Build one label per deletion; multiselect returns the chosen indices.
     # Without a terminal, list them: restoring is a choice someone has to make.
     if ! ui_tty; then

@@ -69,6 +69,52 @@ ask() {
     printf -v "$__ask_var" '%s' "${__ask_reply:-$__ask_default}"
 }
 
+# @name _ui_screen
+# @description Internal: how much of a menu fits the terminal. Sets the caller's cols
+#              (terminal width) and rows (items shown at once). Asks the terminal on
+#              stdin: COLUMNS and LINES are unset in scripts, stale after a resize.
+# @param $1 int  Lines the menu needs besides its items
+# @param $2 int  Number of items
+_ui_screen() {
+    local lines=""
+    cols=""
+    read -r lines cols < <(stty size 2>/dev/null) || :
+    (( ${lines:-0} > 0 )) || lines="${LINES:-24}"
+    (( ${cols:-0} > 0 )) || cols="${COLUMNS:-80}"
+    rows=$(( lines - $1 ))
+    if (( rows < 3 )); then rows=3; fi
+    if (( rows > $2 )); then rows=$2; fi
+}
+
+# @name _ui_fit
+# @description Internal: cut text to a number of terminal columns, "…" marking the cut.
+#              A menu row that wraps pushes the rows above it off the screen and shifts
+#              every redraw. CJK characters and emoji take two columns; control
+#              characters become spaces.
+# @param $1 string  Name of the variable to receive the text
+# @param $2 int     Columns available
+# @param $3 string  Text
+_ui_fit() {
+    local __max="$2" __text="${3//[[:cntrl:]]/ }"
+    local __i __char __code __cols=0 __keep=0
+    for (( __i = 0; __i < ${#__text} && __cols <= __max; __i++ )); do
+        __char="${__text:__i:1}"
+        printf -v __code '%d' "'$__char"
+        if (( (__code >= 0x1100 && __code <= 0x115F) || (__code >= 0x2E80 && __code <= 0xA4CF) ||
+              (__code >= 0xAC00 && __code <= 0xD7A3) || (__code >= 0xF900 && __code <= 0xFAFF) ||
+              (__code >= 0xFE30 && __code <= 0xFE6F) || (__code >= 0xFF00 && __code <= 0xFF60) ||
+              (__code >= 0xFFE0 && __code <= 0xFFE6) || (__code >= 0x1F300 && __code <= 0x1FAFF) ||
+              (__code >= 0x20000 && __code <= 0x3FFFD) )); then
+            (( __cols += 2 ))
+        else
+            (( __cols += 1 ))
+        fi
+        if (( __cols < __max )); then __keep=$(( __i + 1 )); fi
+    done
+    if (( __cols > __max )); then __text="${__text:0:__keep}…"; fi
+    printf -v "$1" '%s' "$__text"
+}
+
 # @name multiselect
 # @description Interactive multi-select menu (pure bash): Up/Down or j/k to move,
 #              SPACE to toggle, a to toggle all, ENTER to confirm, q to cancel. Writes
@@ -78,8 +124,8 @@ ask() {
 #              Shared engine, consumed across modules -- e.g. .bash_pkg's sys_toolkit -m
 #              builds status labels, .bash_git's git_restore_deleted lists deleted files;
 #              both apply actions by the returned indices.
-#              Note the menu is rendered on one cleared screen with no paging, so
-#              callers should keep the option list short enough to fit.
+#              Drawn on a cleared screen. A list taller than the terminal scrolls, with
+#              a "-- n/total, k selected --" line; labels are cut to its width.
 #              The key legend is printed by the engine -- callers must NOT repeat
 #              the keybindings in their title.
 # @param $1     string  Name of the caller variable to receive selected indices
@@ -93,26 +139,37 @@ multiselect() {
     local result_var="$1" title="$2"; shift 2
     local -a labels=("$@")
     local -A picked=()
-    local cursor=0
-    local i key rest box
+    local cursor=0 top=0 n=${#labels[@]}
+    local i key rest box row cols rows
 
     while true; do
+        # Title, legend, blank line, the n/total line, and one left for the cursor
+        _ui_screen 5 "$n"
+        if (( cursor < top )); then top=$cursor; fi
+        if (( cursor >= top + rows )); then top=$(( cursor - rows + 1 )); fi
         clear
-        [[ -n "$title" ]] && log_step "$title"
+        if [[ -n "$title" ]]; then
+            _ui_fit row "$cols" "$title"
+            printf '%s%s%s\n' "${STYLE[fg_yellow]}" "$row" "${STYLE[reset]}"
+        fi
         # Keys are the engine's contract, so the engine documents them -- otherwise
         # every caller has to remember to spell them out in its own title.
-        echo -e "${STYLE[dim]}  ↑/↓ or j/k move · SPACE toggle · a all · ENTER confirm · q cancel${STYLE[reset]}"
-        echo ""
-        for i in "${!labels[@]}"; do
-            if [[ "$i" -eq "$cursor" ]]; then
+        _ui_fit row "$cols" "  ↑/↓ or j/k move · SPACE toggle · a all · ENTER confirm · q cancel"
+        printf '%s%s%s\n\n' "${STYLE[dim]}" "$row" "${STYLE[reset]}"
+        for (( i = top; i < top + rows; i++ )); do
+            _ui_fit row $(( cols - 6 )) "${labels[$i]}"
+            if (( i == cursor )); then
                 # Cursor row: plain box + reverse-video whole line (no inner resets).
                 box="[ ]"; [[ -n "${picked[$i]:-}" ]] && box="[✔]"
-                echo -e "  ${STYLE[reverse]}${box} ${labels[$i]}${STYLE[reset]}"
+                printf '  %s%s %s%s\n' "${STYLE[reverse]}" "$box" "$row" "${STYLE[reset]}"
             else
                 box="[ ]"; [[ -n "${picked[$i]:-}" ]] && box="[${STYLE[fg_green]}✔${STYLE[reset]}]"
-                echo -e "  ${box} ${labels[$i]}"
+                printf '  %s %s\n' "$box" "$row"
             fi
         done
+        if (( n > rows )); then
+            printf '%s  -- %d/%d, %d selected --%s\n' "${STYLE[dim]}" $(( cursor + 1 )) "$n" "${#picked[@]}" "${STYLE[reset]}"
+        fi
 
         # End of input cancels, else it would read as ENTER and confirm
         IFS= read -rsn1 key || { clear; printf -v "$result_var" '%s' ""; return 1; }
@@ -169,9 +226,9 @@ alias multi-select='multiselect'
 #                - Lists taller than the terminal scroll, with a "-- n/total --" line.
 #                - End of input cancels instead of picking the highlighted default, so
 #                  a script without a terminal can never choose by accident.
-#              Labels are cut to the terminal width, because the redraw moves the cursor
-#              up one row per line and a wrapped label would shift every later redraw
-#              (CJK chars count 1 column but render 2, as in log_banner).
+#              Labels are cut to the terminal width (_ui_fit), because the redraw moves
+#              the cursor up one row per line and a wrapped label would shift every
+#              later redraw.
 #              Shared engine, consumed across modules -- .bash_disk's disk_grow, tz,
 #              .bash_git's branch pickers, .bash_pkg's _pkg_search_select.
 #              The key legend is printed by the engine -- callers must NOT repeat the
@@ -192,30 +249,30 @@ alias multi-select='multiselect'
 radioselect() {
     local result_var="$1" title="$2" cursor="$3"; shift 3
     local -a labels=("$@")
-    local n=${#labels[@]} cols lines num_w width rows height top=0 i key rest digits="" drawn=0
-    cols=${COLUMNS:-$(tput cols 2>/dev/null)}
-    lines=${LINES:-$(tput lines 2>/dev/null)}
+    local n=${#labels[@]} cols num_w width rows height row top=0 i key rest digits="" drawn=0
+    _ui_screen 5 "$n"                       # room for title, legend and the caller's next prompt
     num_w=${#n}
-    width=$(( ${cols:-80} - num_w - 8 ))   # "  (•) " + number + space, 1 so it never wraps
-    rows=$(( ${lines:-24} - 5 ))            # room for title, legend and the caller's next prompt
-    (( rows < 3 )) && rows=3
-    (( rows > n )) && rows=$n
+    width=$(( cols - num_w - 8 ))           # "  (•) " + number + space, 1 so it never wraps
     height=$rows
     (( n > rows )) && (( height++ ))        # the "-- n/total --" line
 
-    [[ -n "$title" ]] && printf '%s%s%s\n' "${STYLE[fg_yellow]}" "$title" "${STYLE[reset]}" >&2
-    printf '%s  ↑/↓ or j/k move · type a number to jump · ENTER pick · q cancel%s\n' \
-        "${STYLE[dim]}" "${STYLE[reset]}" >&2
+    if [[ -n "$title" ]]; then
+        _ui_fit row "$cols" "$title"
+        printf '%s%s%s\n' "${STYLE[fg_yellow]}" "$row" "${STYLE[reset]}" >&2
+    fi
+    _ui_fit row "$cols" "  ↑/↓ or j/k move · type a number to jump · ENTER pick · q cancel"
+    printf '%s%s%s\n' "${STYLE[dim]}" "$row" "${STYLE[reset]}" >&2
     while true; do
         (( cursor >= 0 && cursor < top )) && top=$cursor
         (( cursor >= top + rows )) && top=$(( cursor - rows + 1 ))
         {
             (( drawn )) && printf '\e[%dA' "$height"
             for (( i = top; i < top + rows; i++ )); do
+                _ui_fit row "$width" "${labels[$i]}"
                 if (( i == cursor )); then
-                    printf '\e[2K  %s(•) %*d %s%s\n' "${STYLE[reverse]}" "$num_w" $(( i + 1 )) "${labels[$i]:0:width}" "${STYLE[reset]}"
+                    printf '\e[2K  %s(•) %*d %s%s\n' "${STYLE[reverse]}" "$num_w" $(( i + 1 )) "$row" "${STYLE[reset]}"
                 else
-                    printf '\e[2K  ( ) %*d %s\n' "$num_w" $(( i + 1 )) "${labels[$i]:0:width}"
+                    printf '\e[2K  ( ) %*d %s\n' "$num_w" $(( i + 1 )) "$row"
                 fi
             done
             (( n > rows )) && printf '\e[2K  %s-- %d/%d --%s\n' "${STYLE[dim]}" $(( cursor + 1 )) "$n" "${STYLE[reset]}"

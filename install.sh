@@ -63,7 +63,8 @@ for main in "$DOTFILES_ROOT"/modules/*/main.sh; do
 done
 mapfile -t names < <(for n in "${names[@]}"; do printf '%s %s\n' "${order[$n]:-99}" "$n"; done | sort -n | cut -d' ' -f2)
 
-label() { printf '%-9s %s%s' "$1" "${desc[$1]}" "${manual[$1]:+  [manual]}"; }
+# The mark comes before the text: a narrow terminal cuts the end of the line
+label() { printf '%-9s %-8s %s' "$1" "${manual[$1]:+[manual]}" "${desc[$1]}"; }
 
 if [[ "$mode" == list ]]; then
     for n in "${names[@]}"; do label "$n"; echo; done
