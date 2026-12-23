@@ -281,6 +281,29 @@ run "a distro is added by its hooks alone" "OS_FAMILY=debian OS_ID=testos OS_VER
      os_upgrade -n run 2>&1 | grep -q HOOKED && ! OS_ID=debian os_upgrade -n run >/dev/null 2>&1'
 
 echo ""
+echo "== one name, several packages =="
+# Stand-ins for a RHEL host: rpm knows what has a file in $RPMDB, dnf adds and removes
+# them. Like the real ones, neither takes two names in one argument.
+RPMBIN="$TMP/rpmbin"
+mkdir -p "$RPMBIN"
+cp "$BIN/sudo" "$RPMBIN/sudo"
+printf '%s\n' '#!/bin/sh' '[ -e "$RPMDB/$2" ]' > "$RPMBIN/rpm"
+printf '%s\n' '#!/bin/sh' 'for a; do case "$a" in *" "*) exit 1 ;; esac; done' \
+    'case "$1" in install) shift 2; cd "$RPMDB" && touch "$@" ;; remove) shift 2; cd "$RPMDB" && rm -f "$@" ;; esac' > "$RPMBIN/dnf"
+chmod +x "$RPMBIN"/*
+RHEL_HOST="OS_FAMILY=rhel OS_ID=rocky OS_VERSION=9.4"
+RPM_STUBS='RPMDB=$(mktemp -d); export RPMDB PATH='"$RPMBIN"':$PATH'
+run "rhel: pe build-essential installs gcc, gcc-c++ and make, and pi then sees it" "$RHEL_HOST" \
+    "$RPM_STUBS"'; ! pkg_installed build-essential >/dev/null 2>&1; pkg_ensure -y build-essential >/dev/null
+     [[ "$(ls "$RPMDB" | paste -sd " ")" == "gcc gcc-c++ make" ]]; pkg_installed build-essential >/dev/null'
+run "rhel: one of the three missing is not installed" "$RHEL_HOST" \
+    "$RPM_STUBS"'; touch "$RPMDB/gcc" "$RPMDB/make"; ! pkg_installed build-essential >/dev/null 2>&1'
+run "rhel: prm removes those that are there" "$RHEL_HOST" \
+    "$RPM_STUBS"'; touch "$RPMDB/gcc" "$RPMDB/other"; pkg_remove -y build-essential >/dev/null; [[ "$(ls "$RPMDB")" == other ]]'
+run "rhel: a package that is not needed there is no error" "$RHEL_HOST" \
+    "$RPM_STUBS"'; out=$(pkg_ensure -y python3-venv); grep -q "not needed on dnf" <<< "$out"'
+
+echo ""
 echo "Assertions: ${pass} passed, ${fail} failed, ${skip} skipped"
 (( fail == 0 )) || { echo "SMOKE: FAIL"; exit 1; }
 echo "SMOKE: PASS"

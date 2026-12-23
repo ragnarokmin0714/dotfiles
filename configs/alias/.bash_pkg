@@ -27,21 +27,29 @@ _pkg_name() {
 
 # @name _pkg_is_installed
 # @description Internal: is a package installed via the given manager? Prints nothing
-#              for the answer (the caller reports); only an unusable manager logs.
+#              for the answer (the caller reports); only an unusable manager logs. For
+#              apt and dnf the name may be several (what PKG_NAME_MAP makes of
+#              build-essential): installed means all of them.
 # @param $1 string  Manager: apt | dnf | pip | pnpm | npm | go | cargo
 # @param $2 string  Package name, as that manager knows it
 # @param $3 string  Optional "true" for global scope (pnpm/npm)
 # @returns 0 installed, 1 not installed, 2 manager unusable
 _pkg_is_installed() {
-    local mgr="$1" pkg="$2" global_flag="${3:-false}"
+    local mgr="$1" pkg="$2" global_flag="${3:-false}" name
+    local -a names
+    read -ra names <<< "$pkg"
     case "$mgr" in
         apt)
             command -v dpkg-query &>/dev/null || { log_err "dpkg-query not found"; return 2; }
-            [[ "$(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null)" == "install ok installed" ]]
+            for name in "${names[@]}"; do
+                [[ "$(dpkg-query -W -f='${Status}' "$name" 2>/dev/null)" == "install ok installed" ]] || return 1
+            done
             ;;
         dnf)
             command -v rpm &>/dev/null || { log_err "rpm not found"; return 2; }
-            rpm -q "$pkg" &>/dev/null
+            for name in "${names[@]}"; do
+                rpm -q "$name" &>/dev/null || return 1
+            done
             ;;
         pip)
             command -v pip &>/dev/null || { log_err "pip not found"; return 2; }
@@ -97,35 +105,47 @@ _pkg_search_select() {
 
 # @name _pkg_available
 # @description Internal: does apt/dnf know a package by this exact name (installed or
-#              installable)? Other managers always answer yes (no search fallback).
+#              installable) -- every one of them, when it is several? Other managers
+#              always answer yes (no search fallback).
 _pkg_available() {
-    case "$1" in
-        dnf) dnf -q info "$2" &>/dev/null ;;
-        apt) apt-cache show "$2" &>/dev/null ;;
-        *)   return 0 ;;
-    esac
+    local name
+    local -a names
+    read -ra names <<< "$2"
+    for name in "${names[@]}"; do
+        case "$1" in
+            dnf) dnf -q info "$name" &>/dev/null || return 1 ;;
+            apt) apt-cache show "$name" &>/dev/null || return 1 ;;
+        esac
+    done
 }
 
 # @name _pkg_args
 # @description Internal: shared option parser for pkg_installed / pkg_ensure /
 #              pkg_remove. Sets the caller's locals mgr, pkg, global_flag, yes_flag,
-#              search_flag (declared by the caller); returns 1 on a bad option.
+#              search_flag (declared by the caller, with usage). For apt and dnf, pkg
+#              ends up as PKG_NAME_MAP's name -- which may be several words.
 #              One parser, so the three can never drift apart in what they accept.
+# @returns 0 go on; 1 bad option or no package; 2 done: help shown, or a package this
+#          manager needs nothing for
 _pkg_args() {
     while (( $# )); do
         case "$1" in
+            -h | --help)    echo "$usage"; return 2 ;;
             -m | --manager) mgr="${2:-}"; shift ;;
             -p | --package) pkg="${2:-}"; shift ;;
             -g | --global)  global_flag=true ;;
             -s | --search)  search_flag=true ;;
             -y | --yes)     yes_flag=true ;;
-            -*) log_err "Unknown option: $1"; return 1 ;;
+            -*) log_err "Unknown option: $1 -- ${usage}"; return 1 ;;
             *)  [[ -z "$pkg" ]] && pkg="$1" ;;
         esac
         shift
     done
-    case "$mgr" in apt | dnf) pkg=$(_pkg_name "$mgr" "$pkg") ;; esac
-    return 0
+    [[ -n "$pkg" ]] || { log_err "$usage"; return 1; }
+    case "$mgr" in apt | dnf) ;; *) return 0 ;; esac
+    local asked="$pkg"
+    pkg=$(_pkg_name "$mgr" "$asked")
+    [[ -n "$pkg" ]] || { log_info "${asked}: not needed on ${mgr} (PKG_NAME_MAP)"; return 2; }
 }
 
 # @name pkg_installed
@@ -140,12 +160,13 @@ _pkg_args() {
 # @example pkg_installed -m npm -g eslint
 pkg_installed() {
     local mgr="$PKG_DEFAULT_MANAGER" pkg="" global_flag=false yes_flag=false search_flag=false
-    _pkg_args "$@" || return 1
-    [[ -n "$pkg" ]] || { log_err "usage: pkg_installed [-m <${PKG_MANAGERS_HELP}>] [-g] [-s] <package>"; return 1; }
+    local usage="usage: pkg_installed [-m <${PKG_MANAGERS_HELP}>] [-g] [-s] <package>"
+    _pkg_args "$@" || return $(( $? == 2 ? 0 : 1 ))
     if [[ "$search_flag" == true ]]; then pkg=$(_pkg_search_select "$mgr" "$pkg") || return 1; fi
 
-    _pkg_is_installed "$mgr" "$pkg" "$global_flag"
-    case $? in
+    local rc=0
+    _pkg_is_installed "$mgr" "$pkg" "$global_flag" || rc=$?
+    case $rc in
         0) log_ok "${pkg} is installed (${mgr})"; return 0 ;;
         1) log_err "${pkg} is not installed (${mgr})"; return 1 ;;
         *) return 2 ;;
@@ -170,12 +191,12 @@ alias pi='pkg_installed'
 # @example pkg_ensure -m go golang.org/x/tools/cmd/goimports
 pkg_ensure() {
     local mgr="$PKG_DEFAULT_MANAGER" pkg="" global_flag=false yes_flag=false search_flag=false
-    _pkg_args "$@" || return 1
-    [[ -n "$pkg" ]] || { log_err "usage: pkg_ensure [-m <${PKG_MANAGERS_HELP}>] [-g] [-y] [-s] <package>"; return 1; }
+    local usage="usage: pkg_ensure [-m <${PKG_MANAGERS_HELP}>] [-g] [-y] [-s] <package>"
+    _pkg_args "$@" || return $(( $? == 2 ? 0 : 1 ))
     if [[ "$search_flag" == true ]]; then pkg=$(_pkg_search_select "$mgr" "$pkg") || return 1; fi
 
-    _pkg_is_installed "$mgr" "$pkg" "$global_flag"
-    local rc=$?
+    local rc=0
+    _pkg_is_installed "$mgr" "$pkg" "$global_flag" || rc=$?
     (( rc == 2 )) && return 2
     (( rc == 0 )) && { log_ok "${pkg} is already installed (${mgr})"; return 0; }
 
@@ -190,11 +211,12 @@ pkg_ensure() {
     [[ "$yes_flag" == true ]] || confirm "Install ${pkg} now via ${mgr}?" || { log_step "Skipped ${pkg}"; return 1; }
 
     log_step "Installing ${pkg} via ${mgr}..."
-    local -a g=()
+    local -a g=() names
     [[ "$global_flag" == true ]] && g=(-g)
+    read -ra names <<< "$pkg"
     case "$mgr" in
-        apt)   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg" ;;
-        dnf)   $SUDO dnf install -y "$pkg" ;;
+        apt)   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "${names[@]}" ;;
+        dnf)   $SUDO dnf install -y "${names[@]}" ;;
         pip)   pip install "$pkg" ;;
         pnpm)  pnpm add "${g[@]}" "$pkg" ;;
         npm)   npm install "${g[@]}" "$pkg" ;;
@@ -207,7 +229,8 @@ alias pkg-ensure='pkg_ensure'
 alias pe='pkg_ensure'
 
 # @name pkg_remove
-# @description Remove one package if installed, after a confirmation (-y skips it).
+# @description Remove one package if installed, after a confirmation (-y skips it). When
+#              the name stands for several (PKG_NAME_MAP), those that are installed go.
 # @param -m | --manager string  apt | dnf | pip | pnpm | npm | go | cargo
 # @param -p | --package string  Package (or give it positionally)
 # @param -g | --global  flag    pnpm/npm global package
@@ -217,22 +240,27 @@ alias pe='pkg_ensure'
 # @example pkg_remove -m npm -g eslint
 pkg_remove() {
     local mgr="$PKG_DEFAULT_MANAGER" pkg="" global_flag=false yes_flag=false search_flag=false
-    _pkg_args "$@" || return 1
-    [[ -n "$pkg" ]] || { log_err "usage: pkg_remove [-m <${PKG_MANAGERS_HELP}>] [-g] [-y] [-s] <package>"; return 1; }
+    local usage="usage: pkg_remove [-m <${PKG_MANAGERS_HELP}>] [-g] [-y] [-s] <package>"
+    _pkg_args "$@" || return $(( $? == 2 ? 0 : 1 ))
     if [[ "$search_flag" == true ]]; then pkg=$(_pkg_search_select "$mgr" "$pkg") || return 1; fi
 
-    _pkg_is_installed "$mgr" "$pkg" "$global_flag"
-    local rc=$?
-    (( rc == 2 )) && return 2
-    (( rc == 0 )) || { log_ok "${pkg} is not installed (${mgr}), nothing to remove"; return 0; }
+    local name rc=0
+    local -a names present=()
+    read -ra names <<< "$pkg"
+    for name in "${names[@]}"; do
+        if _pkg_is_installed "$mgr" "$name" "$global_flag"; then present+=("$name"); else rc=$?; fi
+        (( rc == 2 )) && return 2
+    done
+    (( ${#present[@]} )) || { log_ok "${pkg} is not installed (${mgr}), nothing to remove"; return 0; }
+    pkg="${present[*]}"
 
     [[ "$yes_flag" == true ]] || confirm "Remove ${pkg} via ${mgr}?" || { log_step "Kept ${pkg}"; return 1; }
     log_step "Removing ${pkg} via ${mgr}..."
     local -a g=()
     [[ "$global_flag" == true ]] && g=(-g)
     case "$mgr" in
-        apt)   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get remove -y "$pkg" ;;
-        dnf)   $SUDO dnf remove -y "$pkg" ;;
+        apt)   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get remove -y "${present[@]}" ;;
+        dnf)   $SUDO dnf remove -y "${present[@]}" ;;
         pip)   pip uninstall -y "$pkg" ;;
         pnpm)  pnpm remove "${g[@]}" "$pkg" ;;
         npm)   npm uninstall "${g[@]}" "$pkg" ;;
