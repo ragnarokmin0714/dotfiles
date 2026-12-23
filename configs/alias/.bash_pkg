@@ -421,7 +421,7 @@ pkg_unused() {
 
     command -v python3 &>/dev/null || { log_err "python3 not found"; return 1; }
     command -v dnf &>/dev/null || { log_err "pkg_unused is dnf/rpm only"; return 1; }
-    [[ -f "$engine" ]] || { log_err "Engine not found: ${engine} -- put pkg_usage.py in configs/alias/ and redeploy (dotfiles shell)"; return 1; }
+    [[ -f "$engine" ]] || { log_err "Engine not found: ${engine} -- it is not in the repo: copy pkg_usage.py from a host that has it into configs/alias/, then: dotfiles shell"; return 1; }
 
     local -a flags=(--min-size "$min_size")
     [[ "$quick" == true ]] && flags+=(--no-dry-run)

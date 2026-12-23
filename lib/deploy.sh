@@ -378,6 +378,15 @@ df_remove() {
 # @description Bash syntax check.
 df_check_bash() { bash -n "$1"; }
 
+# @name df_check_script
+# @description Syntax check by extension: Python for *.py, bash for the rest. For a
+#              directory holding both (configs/alias).
+df_check_script() {
+    [[ "$1" == *.py ]] || { df_check_bash "$1"; return; }
+    command -v python3 &>/dev/null || { log_warn "python3 not installed -- ${1##*/} not checked"; return 0; }
+    python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$1"
+}
+
 # @name df_check_logrotate
 # @description logrotate's own parser, in debug mode (rotates nothing), with a
 #              throwaway state file. Skipped with a warning where logrotate is absent.

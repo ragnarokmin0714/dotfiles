@@ -12,7 +12,7 @@ df_module_start
 df_need_root
 
 # --- 1. The library -----------------------------------------------------------------
-df_install_dir -m 0644 -v df_check_bash -p '.bash_*' -k '.bash_local' \
+df_install_dir -m 0644 -v df_check_script -p '.bash_*' -k '.bash_local' \
     "$DOTFILES_ROOT/configs/alias" "$ALIAS_DIR"
 
 # --- 2. The hook ----------------------------------------------------------------------

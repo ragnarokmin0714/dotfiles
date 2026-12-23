@@ -194,9 +194,12 @@ check "...and leaves the file as it was" test "$(md5sum "$B/etc/bash.bashrc" "$B
 R="$TMP/repo"
 mkdir -p "$R" && (cd "$ROOT" && tar --exclude=.git -cf - .) | (cd "$R" && tar -xf -)
 sed -i 's/^Persistent=/Persistant=/' "$R/configs/systemd/dotfiles-sys-maint.timer"
+# ...and with a Python helper beside the library, as pkg_unused wants one
+printf 'def f(x):\n    return x\n' > "$R/configs/alias/helper.py"
 V="$TMP/validate"
 seed "$V"
 bash "$R/install.sh" --root "$V" -y shell >/dev/null 2>&1
+check "a Python helper in the library is deployed too" test -f "$V/etc/profile.d/.alias/helper.py"
 if command -v systemd-analyze >/dev/null; then
     if bash "$R/install.sh" --root "$V" -y maint >/dev/null 2>&1; then bad "a misspelt unit key stops the deploy"; else ok "a misspelt unit key stops the deploy"; fi
     check "...and that unit is never installed" test ! -e "$V/etc/systemd/system/dotfiles-sys-maint.timer"
