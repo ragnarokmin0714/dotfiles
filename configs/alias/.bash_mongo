@@ -89,7 +89,7 @@ alias mdb-prompt='mdb_prompt'
 # @description Run a single JS expression against the project DB and print the result.
 # @param $1 string  JavaScript expression
 # @example mdb_eval 'db.users.countDocuments()'
-# @example mdbe 'db.bids.find({}, {project_name: 1}).limit(5)'
+# @example mdbe 'db.orders.find({}, {name: 1}).limit(5)'
 mdb_eval() {
     [ -n "$1" ] || { log_err "Usage: mdb_eval '<js expression>'"; return 1; }
     mdb --quiet --eval "$1"
@@ -112,8 +112,8 @@ _mdb_safe_arg() {
 #              ones whose name matches it as a case-insensitive regex.
 # @param $1 string  Optional name filter (regex)
 # @example mdb_collections
-# @example mdb_collections bid
-# @example mdb-collections '^mobile'
+# @example mdb_collections order
+# @example mdb-collections '^user'
 mdb_collections() {
     if [ -z "$1" ]; then
         mdb_eval 'db.getCollectionNames().sort().join("\n")'
@@ -132,7 +132,7 @@ alias mdb-collections='mdb_collections'
 # @remark      countDocuments needs an explicit filter on the 4.4 shell — an empty
 #              call throws Location15959.
 # @example mdb_counts
-# @example mdb_counts bids
+# @example mdb_counts orders
 mdb_counts() {
     if [ -z "$1" ]; then
         mdb_eval 'db.getCollectionNames().sort().forEach(c => print(c + ": " + db[c].countDocuments({})))'
@@ -148,7 +148,7 @@ alias mdb-counts='mdb_counts'
 #              name = that collection's docs, storage, average object size and indexes.
 # @param $1 string  Optional collection name
 # @example mdb_size
-# @example mdb_size budgets
+# @example mdb_size orders
 mdb_size() {
     if [ -z "$1" ]; then
         mdb_eval 'JSON.stringify(db.stats(1024*1024), null, 2)'
@@ -168,7 +168,7 @@ alias mdb-size='mdb_size'
 #              collection has one and 37 such lines bury the interesting ones. Naming
 #              a collection shows all of its indexes, _id_ included.
 # @example mdb_indexes
-# @example mdb_indexes mobileformanswers
+# @example mdb_indexes orders
 mdb_indexes() {
     if [ -z "$1" ]; then
         mdb_eval 'db.getCollectionNames().sort().forEach(c => { db[c].getIndexes().forEach(i => { if (i.name === "_id_") { return } var f = []; if (i.unique) { f.push("unique") } if (i.sparse) { f.push("sparse") } if (i.partialFilterExpression) { f.push("partial") } if (i.expireAfterSeconds !== undefined) { f.push("ttl=" + i.expireAfterSeconds) } print(c + "." + i.name + " " + JSON.stringify(i.key) + (f.length ? " [" + f.join(",") + "]" : "")) }) })'
@@ -182,9 +182,9 @@ alias mdb-indexes='mdb_indexes'
 # @name mdb_ops
 # @description Operations currently in progress — first stop when something hangs.
 #              Server-wide by default; an argument filters by namespace regex.
-# @param $1 string  Optional namespace filter, e.g. 'bids' or '^bms\.users'
+# @param $1 string  Optional namespace filter, e.g. 'orders' or '^myapp\.users'
 # @example mdb_ops
-# @example mdb_ops bids
+# @example mdb_ops orders
 mdb_ops() {
     if [ -z "$1" ]; then
         mdb_eval 'JSON.stringify(db.currentOp(), null, 2)'
@@ -270,8 +270,8 @@ alias mdb-dump='mdb_dump'
 # @remark      authSource is set explicitly and namespaces come from --nsInclude;
 #              putting the db in the URI path makes mongorestore treat it as the
 #              deprecated --db and warn.
-# @example mdb_restore ~/mongo-backup/bms_2026-08-12_144500.archive.gz --dry
-# @example mdb_restore ~/mongo-backup/bms_2026-08-12_144500.archive.gz --drop
+# @example mdb_restore ~/mongo-backup/myapp_2026-08-12_144500.archive.gz --dry
+# @example mdb_restore ~/mongo-backup/myapp_2026-08-12_144500.archive.gz --drop
 mdb_restore() {
     local key archive="$1" mode="$2" reply
     local extra_args=()
