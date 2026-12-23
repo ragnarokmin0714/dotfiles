@@ -210,6 +210,23 @@ for fam in "debian ubuntu 22.04" "debian ubuntu 20.04" "rhel rocky 9.4" "rhel rh
         bad "${id} ${v}: dry run failed"; tail -5 <<< "$out" | sed 's/^/        /'
     fi
 done
+# Rootless holds only if root's Podman never listens. On apt its units start while the
+# packages install, so masking them afterwards is too late. Also checked is what apt
+# would pick or leave out by itself: crun instead of runc, and the network tool this
+# Podman uses, without which containers start but reach nothing. The stubs answer "not
+# installed", so the plan is the same on a host that has some of them.
+mkdir -p "$TMP/bare" && printf '#!/bin/sh\nexit 1\n' | tee "$TMP/bare/dpkg-query" > "$TMP/bare/rpm" && chmod +x "$TMP/bare"/*
+for fam in "debian ubuntu 24.04 runc slirp4netns" "debian ubuntu 26.04 runc passt" "rhel rocky 9.4 podman"; do
+    read -r f id v need <<< "$fam"
+    out=$(PATH="$TMP/bare:$PATH" OS_FAMILY="$f" OS_ID="$id" OS_VERSION="$v" bash "$ROOT/install.sh" -n --root "$D" podman 2>&1)
+    mask=$(grep -nm1 "systemctl mask --now podman.socket podman.service" <<< "$out" | cut -d: -f1)
+    inst=$(grep -nm1 "install -y" <<< "$out" | cut -d: -f1)
+    check "${id} ${v}: root's Podman units are masked before the packages install" \
+        test "${mask:-9999}" -lt "${inst:-0}"
+    absent=""
+    for p in $need; do grep "install -y" <<< "$out" | grep -qw -- "$p" || absent+=" $p"; done
+    check "...and the install names: ${need}" test -z "$absent"
+done
 check "a dry run writes nothing, even into its sandbox" test -z "$(find "$D" -type f)"
 
 # --- 6. Ubuntu Pro: only what is missing, only with a person there -----------------------------

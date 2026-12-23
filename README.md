@@ -2,7 +2,7 @@
 
 Linux environment automation for Ubuntu and the RHEL family: one shell library every
 user gets, and a deploy tool that sets a host up — packages, maintenance jobs, sudo,
-databases, Docker, Node, network, HTTPS — module by module.
+databases, containers, Node, network, HTTPS — module by module.
 
 ```
 configs/alias/  ── the runtime library ──►  /etc/profile.d/.alias  (every interactive bash,
@@ -67,7 +67,7 @@ install.sh [options] [module...]     no module: pick from a menu
 | `shell` | the library → `/etc/profile.d/.alias`; a managed hook block in the system bashrc; git defaults in `/etc/gitconfig` | ✔ |
 | `maint` | `/usr/local/sbin/{sys-maint,ntp-sync}.sh` on systemd timers (`dotfiles-sys-maint` daily 08:45 + after boot, `dotfiles-ntp-sync` every 10 min; missed runs catch up on resume), `/etc/logrotate.d/dotfiles`, logs in `/var/log/dotfiles` (group `adm`) | ✔ |
 | `claude` | Claude Code config → `~/.claude` of the deploy user (only what dotfiles put there is ever removed) | ✔ |
-| `docker` | Docker CE + compose/buildx from Docker's repo, **rootless**: the system daemon stays off and the deploy user runs their own (never group `docker`, which is root-equivalent) | ✔ |
+| `podman` | Podman from the distro's own repos, **rootless** and without a daemon: root's API socket and timers are masked, the deploy user needs no group and no sudo, and containers end with their last session | ✔ |
 | `node` | nvm + Node (LTS) + pnpm for the deploy user | ✔ |
 | `python` | python3, pip, venv | ✔ |
 | `go` | Go from go.dev, SHA-256 verified | ✔ |
