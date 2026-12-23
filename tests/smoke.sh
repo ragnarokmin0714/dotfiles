@@ -214,6 +214,24 @@ run "sps: a site that does not answer is reported, and stops nothing" - \
     'PKG_MGR=-; pro() { return 1; }; rclone() { echo "rclone v1.70.0"; }; curl() { return 7; }
      nvm() { case "$1" in --version) echo 0.42.0 ;; current) echo v24.21.0 ;; esac; }
      out=$(sys_patch_status); (( $(grep -c "did not answer" <<< "$out") >= 3 ))'
+# nvm.sh takes some 60 ms to find what these files say; asking it is the fallback
+NVM_FIXTURE='export NVM_DIR=$(mktemp -d); mkdir -p "$NVM_DIR/alias/lts"
+     for v in v22.9.0 v24.9.0 v24.21.0; do mkdir -p "$NVM_DIR/versions/node/$v/bin"; printf "#!/bin/sh\n" > "$NVM_DIR/versions/node/$v/bin/node"; done
+     chmod +x "$NVM_DIR"/versions/node/*/bin/node
+     echo lts/krypton > "$NVM_DIR/alias/lts/*"; echo v24.21.0 > "$NVM_DIR/alias/lts/krypton"
+     echo "nvm() { echo \"nvm \$*\" >> \"$NVM_DIR/asked\"; }" > "$NVM_DIR/nvm.sh"
+     load() { unset -f nvm; PATH=/usr/bin:/bin; echo "$1" > "$NVM_DIR/alias/default"; source "$ALIAS_DIR/.bash_nvm"; REPLY=$(type -P node || :); }'
+run "the default Node is found from nvm's alias files, without asking nvm" - \
+    "ALIAS_DIR='$ROOT/configs/alias'; $NVM_FIXTURE"'
+     load "lts/*";   [[ "$REPLY" == */v24.21.0/bin/node && "$NVM_BIN" == */v24.21.0/bin ]]
+     load 24;        [[ "$REPLY" == */v24.21.0/bin/node ]]
+     load v22.9.0;   [[ "$REPLY" == */v22.9.0/bin/node ]]
+     [[ ! -e "$NVM_DIR/asked" ]]
+     load node;      grep -q "nvm use --silent default" "$NVM_DIR/asked"'
+run "a shell inside one where another version is active keeps it" - \
+    "ALIAS_DIR='$ROOT/configs/alias'; $NVM_FIXTURE"'
+     echo 24 > "$NVM_DIR/alias/default"; PATH="$NVM_DIR/versions/node/v22.9.0/bin:/usr/bin:/bin"
+     unset -f nvm; source "$ALIAS_DIR/.bash_nvm"; [[ "$(type -P node)" == */v22.9.0/bin/node ]]'
 run "clean_home_caches -n lists a cache and deletes nothing" - \
     'out=$(clean_home_caches -n); grep -q "proj/target/debug/incremental" <<< "$out"; [[ -f "'"$CACHE"'/unit.o" ]]'
 run "...with no terminal and no -y it deletes nothing either" - \

@@ -2,15 +2,49 @@
 # @file .bash_nvm
 # @brief Node via nvm: load it, query, install / uninstall / upgrade versions.
 # @description
-#   Loads nvm for interactive shells when it is installed under NVM_DIR (the node deploy
-#   module installs it there), and puts pnpm's home on PATH. Versions can always be
+#   Loads nvm when it is installed under NVM_DIR (the node deploy module installs it
+#   there), and puts its default Node and pnpm's home on PATH. Versions can always be
 #   given as arguments; without one, the commands open a menu.
+#   nvm.sh finds the default version with some 60 ms of subprocesses, in every shell.
+#   Its alias files say the same, so they are read here, and nvm is asked only when
+#   they do not lead to an installed version.
 #   Depends on .bash_env (log_*, path_add) and .bash_ui (radioselect, multiselect, ask).
 
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+
+# @name _nvm_default
+# @description Internal: set REPLY to the installed version nvm's default alias means,
+#              following aliases (default -> lts/* -> lts/krypton -> v24.21.0). Fails
+#              for what only nvm can answer: a version that is not installed, "node".
+_nvm_default() {
+    local name=default hop
+    local -a found
+    for hop in 1 2 3 4; do
+        [[ -f "$NVM_DIR/alias/$name" ]] || break
+        name=$(< "$NVM_DIR/alias/$name")
+    done
+    [[ "$name" =~ ^v?([0-9]+(\.[0-9]+){0,2})$ ]] || return 1
+    REPLY="v${BASH_REMATCH[1]}"
+    [[ -x "$NVM_DIR/versions/node/$REPLY/bin/node" ]] && return 0
+    # "24" or "24.21": the newest installed one
+    found=("$NVM_DIR/versions/node/$REPLY".*/bin/node)
+    [[ -x "${found[0]}" ]] || return 1
+    REPLY=$(printf '%s\n' "${found[@]%/bin/node}" | sort -V | tail -n 1)
+    REPLY="${REPLY##*/}"
+}
+
 if ! declare -F nvm >/dev/null && [[ -s "$NVM_DIR/nvm.sh" ]]; then
     # shellcheck disable=SC1091
-    . "$NVM_DIR/nvm.sh"
+    . "$NVM_DIR/nvm.sh" --no-use
+    # A shell started from one where a version is active keeps that version
+    if [[ ":$PATH" != *":$NVM_DIR/versions/node/"* ]]; then
+        if _nvm_default; then
+            export NVM_BIN="$NVM_DIR/versions/node/$REPLY/bin" NVM_INC="$NVM_DIR/versions/node/$REPLY/include/node"
+            PATH="$NVM_BIN:$PATH"
+        else
+            nvm use --silent default >/dev/null 2>&1 || :
+        fi
+    fi
     # shellcheck disable=SC1091
     [[ $- == *i* && -s "$NVM_DIR/bash_completion" ]] && . "$NVM_DIR/bash_completion"
 fi
