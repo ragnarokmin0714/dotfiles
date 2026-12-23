@@ -255,6 +255,20 @@ for fam in "debian ubuntu 24.04 runc slirp4netns" "debian ubuntu 26.04 runc pass
 done
 check "a dry run writes nothing, even into its sandbox" test -z "$(find "$D" -type f)"
 
+# --- claude: settings.json is also written by Claude Code, so a deploy may undo a choice
+C="$TMP/claude"
+claude_run() { DOTFILES_LOG_FILE="$TMP/log" bash "$ROOT/install.sh" "$@" --root "$C" claude 2>&1 </dev/null; }
+claude_run -y >/dev/null
+live="$C$DEPLOY_HOME/.claude/settings.json"
+check "claude: a second run finds settings.json as it left it" test "$(claude_run -y | grep -c 'was changed here')" = 0
+sed -i '1a\    "chosenHere": true,' "$live"
+out=$(claude_run)
+check "claude: a change made on this host is shown" grep -q '^+.*chosenHere' <<< "$out"
+check "...and with nobody to ask, kept" grep -q chosenHere "$live"
+out=$(claude_run -y)
+check "...with -y shown and replaced, a backup kept" test \
+    "$(grep -c '^+.*chosenHere' <<< "$out") $(grep -c chosenHere "$live") $(grep -rl chosenHere "$C/var/backups" | wc -l)" = "1 0 1"
+
 # --- https: our certificate is renewed in time, someone else's never touched
 if command -v openssl >/dev/null; then
     H="$TMP/https"; mkdir -p "$H/etc/ssl/certs" "$H/etc/ssl/private"
