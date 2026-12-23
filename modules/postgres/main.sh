@@ -10,10 +10,7 @@ df_module_start
 df_need_root
 
 V="$POSTGRES_VERSION"
-if [[ -z "$DB_PASSWORD" ]]; then
-    df_is_dry || die "Set DB_PASSWORD in config.local.sh"
-    log_warn "DB_PASSWORD is empty -- a real run would stop here"
-fi
+[[ -n "$DB_PASSWORD" ]] || df_refuse "Set DB_PASSWORD in config.local.sh"
 [[ "$DB_PASSWORD$DB_USER$DB_NAME" != *[\'\"\\]* ]] || die "DB_NAME / DB_USER / DB_PASSWORD may not contain quotes or backslashes"
 
 case "$OS_FAMILY" in
@@ -47,13 +44,13 @@ df_run systemctl enable --now "$service"
 
 log_step "Creating role ${DB_USER} and database ${DB_NAME} (if missing)..."
 df_run runuser -u postgres -- psql -v ON_ERROR_STOP=1 <<SQL
-DO \$\$
+DO \$dotfiles\$
 BEGIN
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '${DB_USER}') THEN
         CREATE ROLE "${DB_USER}" LOGIN PASSWORD '${DB_PASSWORD}';
     END IF;
 END
-\$\$;
+\$dotfiles\$;
 SELECT 'CREATE DATABASE "${DB_NAME}" OWNER "${DB_USER}"'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${DB_NAME}')
 \gexec

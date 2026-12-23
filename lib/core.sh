@@ -17,7 +17,7 @@
 #         DF_ROOT=dir   write files under dir instead of / and run no commands:
 #                       a sandbox for tests and for inspecting what would land where
 #         DF_FORCE=1    run on a distro or release outside the supported set
-#     - die / df_run / df_need_root / df_module_start (here) and the file primitives
+#     - die / df_refuse / df_run / df_need_root / df_module_start (here) and the file primitives
 #       of lib/deploy.sh: df_install, df_install_dir, df_block, df_render, df_check_*
 #   The runtime log_* never exit; die does. That is the whole difference between the
 #   two layers' logging -- one implementation, one exit policy each.
@@ -85,6 +85,15 @@ export DOTFILES_LOG_FILE
 die() {
     log_err "$*"
     exit 1
+}
+
+# @name df_refuse
+# @description Stop a module whose precondition is not met. A dry run or a sandbox only
+#              says that a real run would stop here, so the rest of the plan still shows.
+# @example [[ -n "$DB_PASSWORD" ]] || df_refuse "Set DB_PASSWORD in config.local.sh"
+df_refuse() {
+    df_is_dry || die "$1"
+    log_warn "$1 -- a real run would stop here"
 }
 
 # A command failing outside a condition ends the module (set -e); say where.

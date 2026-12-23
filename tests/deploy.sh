@@ -13,6 +13,7 @@
 #   - a hand-broken managed block stops the deploy instead of eating the file;
 #   - a file failing validation is never installed;
 #   - the Claude Bash guard answers from any project, not only from the home directory;
+#   - a module refuses settings that would lock the owner out or leave a database open;
 #   - every module's plan runs on both families (dry run, OS_FAMILY preset);
 #   - the pro module attaches only with a person there, and never claims a fix source
 #     that is not on.
@@ -249,7 +250,41 @@ for fam in "debian ubuntu 24.04 runc slirp4netns" "debian ubuntu 26.04 runc pass
 done
 check "a dry run writes nothing, even into its sandbox" test -z "$(find "$D" -type f)"
 
-# --- 6. Ubuntu Pro: only what is missing, only with a person there -----------------------------
+# --- 6. Settings a module must refuse ----------------------------------------------------------
+echo ""
+echo "== refused settings =="
+plan() { OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04 bash "$ROOT/install.sh" -n "$@" 2>&1; }
+# Without port 22 the rules cut off the SSH session that applies them
+if out=$(FIREWALL_ALLOW_PORTS="80 443" plan firewall); then bad "a firewall without SSH is refused"; else ok "a firewall without SSH is refused"; fi
+check "...before any rule is touched" test "$(grep -c '\[dry-run\]' <<< "$out")" = 0
+# These two are spliced into SQL
+if DB_PASSWORD="a'b" plan postgres >/dev/null; then bad "a quote in DB_PASSWORD is refused"; else ok "a quote in DB_PASSWORD is refused"; fi
+if DB_NAME='a"b' plan postgres >/dev/null; then bad "a quote in DB_NAME is refused"; else ok "a quote in DB_NAME is refused"; fi
+check "an empty DB_PASSWORD: the plan says a real run would stop" \
+    grep -q 'DB_PASSWORD.*a real run would stop here' <<< "$(DB_PASSWORD="" plan postgres)"
+
+# Real runs need root: we are it (CI), or fakeroot makes the module think so. Whatever
+# they would change is a stand-in on PATH that logs its call to $STAND/calls.
+export STAND="$TMP/stand-ins"
+mkdir -p "$STAND/bin"
+for c in apt-get dnf curl systemctl runuser firewall-cmd; do
+    printf '%s\n' '#!/bin/sh' "echo \"$c \$*\" >> \"\$STAND/calls\"" > "$STAND/bin/$c"
+done
+chmod +x "$STAND/bin"/*
+as_root=()
+if (( EUID != 0 )); then as_root=(fakeroot); fi
+real_run() {
+    rm -f "$STAND/calls"
+    PATH="$STAND/bin:$PATH" DOTFILES_LOG_FILE="$STAND/log" "${as_root[@]}" bash "$ROOT/install.sh" -y "$@" 2>&1 </dev/null
+}
+if (( EUID != 0 )) && ! command -v fakeroot >/dev/null; then
+    skip "refused settings, real runs: not root, and no fakeroot"
+else
+    if out=$(DB_PASSWORD="" real_run postgres); then bad "an empty DB_PASSWORD stops a real run"; else ok "an empty DB_PASSWORD stops a real run"; fi
+    check "...before anything is installed" test ! -e "$STAND/calls" -a -n "$(grep 'Set DB_PASSWORD' <<< "$out")"
+fi
+
+# --- 7. Ubuntu Pro: only what is missing, only with a person there -----------------------------
 echo ""
 echo "== ubuntu pro =="
 # The stand-in pro keeps its state in $PRO: a file "attached", and one per enabled
@@ -275,7 +310,8 @@ pro_run() {
         "${as_root[@]}" bash "$ROOT/install.sh" "$@" pro 2>&1 </dev/null
 }
 pro_state() { rm -f "$PRO"/{attached,esm-apps,esm-infra,calls}; (( $# == 0 )) || (cd "$PRO" && touch "$@"); }
-as_root=()
+plain=("${as_root[@]}")
+as_root=()          # the plans run as ourselves
 if ! command -v jq >/dev/null || ! command -v dpkg-query >/dev/null; then
     skip "ubuntu pro: needs jq and dpkg-query"
 else
@@ -288,8 +324,7 @@ else
     check "an attached host is not attached again (that would fail)" test "$(grep -c 'pro attach' <<< "$out")" = 0
     check "...and only the service that is off is enabled" test "$(grep -o 'pro enable .*' <<< "$out")" = "pro enable --assume-yes esm-apps"
 
-    # Real runs need root: we are it (CI), or fakeroot makes the module think so.
-    if (( EUID != 0 )); then as_root=(fakeroot); fi
+    as_root=("${plain[@]}")
     if (( EUID != 0 )) && ! command -v fakeroot >/dev/null; then
         skip "ubuntu pro, real runs: not root, and no fakeroot"
     else

@@ -13,13 +13,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../lib/core.sh"
 df_module_start
 df_need_root
 
-if [[ "$DEPLOY_USER" == root ]]; then
-    df_is_dry || die "Rootless Podman needs a non-root DEPLOY_USER (config.local.sh)"
-    log_warn "DEPLOY_USER is root -- a real run would stop here"
-fi
+[[ "$DEPLOY_USER" != root ]] || df_refuse "Rootless Podman needs a non-root DEPLOY_USER (config.local.sh)"
 if ! grep -qs "^${DEPLOY_USER}:" "$(df_path /etc/subuid)" || ! grep -qs "^${DEPLOY_USER}:" "$(df_path /etc/subgid)"; then
-    df_is_dry || die "${DEPLOY_USER} has no range in /etc/subuid or /etc/subgid -- add one (usermod --add-subuids/--add-subgids, 65536 ids)"
-    log_warn "${DEPLOY_USER} has no /etc/subuid or /etc/subgid range -- a real run would stop here"
+    df_refuse "${DEPLOY_USER} has no range in /etc/subuid or /etc/subgid: add one (usermod --add-subuids/--add-subgids, 65536 ids)"
 fi
 
 case "$OS_FAMILY" in
@@ -32,8 +28,7 @@ case "$OS_FAMILY" in
         # netavark stands in for the CNI plugins (45 MB) wherever it is packaged.
         case "${OS_ID}:${OS_MAJOR}" in
             ubuntu:20)
-                df_is_dry || die "Ubuntu 20.04 has no podman package -- upgrade the release first (os_upgrade)"
-                log_warn "Ubuntu 20.04 has no podman package -- a real run would stop here"
+                df_refuse "Ubuntu 20.04 has no podman package: upgrade the release first (os_upgrade)"
                 PACKAGES+=(slirp4netns) ;;
             ubuntu:22 | debian:11) PACKAGES+=(slirp4netns) ;;
             ubuntu:24 | debian:12) PACKAGES+=(slirp4netns netavark) ;;
