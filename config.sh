@@ -22,8 +22,8 @@ DNS_SERVERS="${DNS_SERVERS:-}"                    # e.g. "1.1.1.1 8.8.8.8"; empt
 
 # --- firewall (modules/firewall) -------------------------------------------------
 # Declarative: the firewall ends up allowing exactly these TCP ports. 22 is required.
-# shellcheck disable=SC2206  # word-splits an environment override like "22 80" on purpose
-FIREWALL_ALLOW_PORTS=(${FIREWALL_ALLOW_PORTS[*]:-22 80 443})
+# A string, not an array: arrays do not reach the module, which is a process of its own.
+FIREWALL_ALLOW_PORTS="${FIREWALL_ALLOW_PORTS:-22 80 443}"
 
 # --- https: nginx + self-signed certificate (modules/https) ----------------------
 NGINX_SERVER_NAME="${NGINX_SERVER_NAME:-localhost}"

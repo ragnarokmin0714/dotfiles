@@ -10,8 +10,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../lib/core.sh"
 df_module_start
 df_need_root
 
-[[ " ${FIREWALL_ALLOW_PORTS[*]} " == *" 22 "* ]] || die "Port 22 (SSH) is not in FIREWALL_ALLOW_PORTS -- refusing to lock you out"
-log_info "Allowed inbound TCP after this: ${FIREWALL_ALLOW_PORTS[*]}"
+# [*]: a config.local.sh from before 2026-12-23 may still hold an array
+read -ra ports <<< "${FIREWALL_ALLOW_PORTS[*]}"
+[[ " ${ports[*]} " == *" 22 "* ]] || die "Port 22 (SSH) is not in FIREWALL_ALLOW_PORTS -- refusing to lock you out"
+log_info "Allowed inbound TCP after this: ${ports[*]}"
 if ! df_is_dry; then
     confirm "Replace the current firewall rules?" || { log_info "Cancelled"; exit 0; }
 fi
@@ -22,7 +24,7 @@ case "$OS_FAMILY" in
         df_run ufw --force reset
         df_run ufw default deny incoming
         df_run ufw default allow outgoing
-        for port in "${FIREWALL_ALLOW_PORTS[@]}"; do df_run ufw allow "${port}/tcp"; done
+        for port in "${ports[@]}"; do df_run ufw allow "${port}/tcp"; done
         df_run ufw --force enable
         df_is_dry || ufw status verbose
         ;;
@@ -35,9 +37,9 @@ case "$OS_FAMILY" in
                 firewall-cmd --permanent --remove-port="$existing" >/dev/null
             done
         fi
-        for port in "${FIREWALL_ALLOW_PORTS[@]}"; do df_run firewall-cmd --permanent --add-port="${port}/tcp"; done
+        for port in "${ports[@]}"; do df_run firewall-cmd --permanent --add-port="${port}/tcp"; done
         df_run firewall-cmd --reload
         df_is_dry || firewall-cmd --list-ports
         ;;
 esac
-log_ok "Firewall allows TCP ${FIREWALL_ALLOW_PORTS[*]}"
+log_ok "Firewall allows TCP ${ports[*]}"
