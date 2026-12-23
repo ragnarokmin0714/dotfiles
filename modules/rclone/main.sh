@@ -12,11 +12,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../lib/core.sh"
 df_module_start
 df_need_root
 
-case "$(uname -m)" in
-    x86_64)  arch=amd64 ;;
-    aarch64) arch=arm64 ;;
-    *)       die "No rclone build for $(uname -m) here" ;;
-esac
+arch=$(release_arch) || exit 1
 
 if df_is_dry; then
     log_info "[dry-run] download rclone ${RCLONE_VERSION} (linux-${arch}) from downloads.rclone.org, verify its SHA-256, install to /usr/local/bin/rclone"
@@ -35,14 +31,11 @@ fi
 
 name="rclone-${version}-linux-${arch}"
 # one "<sha256>  <file>" line per build, inside a PGP-signed message
-sha=$(curl -fsSL "https://downloads.rclone.org/${version}/SHA256SUMS" | awk -v f="${name}.zip" '$2 == f {print $1}')
-[[ ${#sha} -eq 64 ]] || die "No checksum published for ${name}.zip"
+sha=$(curl -fsSL "https://downloads.rclone.org/${version}/SHA256SUMS" | awk -v f="${name}.zip" '$2 == f {print $1}') || sha=""
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-log_step "Downloading ${name}.zip..."
-curl -fsSL "https://downloads.rclone.org/${version}/${name}.zip" -o "${tmp}/${name}.zip"
-echo "${sha}  ${tmp}/${name}.zip" | sha256sum -c --status || die "Checksum mismatch for ${name}.zip -- not installed"
+fetch_verified "https://downloads.rclone.org/${version}/${name}.zip" "$sha" "${tmp}/${name}.zip" || exit 1
 
 unzip -q "${tmp}/${name}.zip" -d "$tmp"
 df_install -m 0755 "${tmp}/${name}/rclone" /usr/local/bin/rclone

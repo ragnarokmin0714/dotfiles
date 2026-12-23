@@ -567,6 +567,38 @@ sys_toolkit() {
 alias sys-toolkit='sys_toolkit'
 alias toolkit='sys_toolkit'
 
+# @name release_arch
+# @description This machine's architecture as Go-style release files name it: amd64 or
+#              arm64. Fails on any other.
+# @example arch=$(release_arch) || return 1
+release_arch() {
+    case "$(uname -m)" in
+        x86_64)  echo amd64 ;;
+        aarch64) echo arm64 ;;
+        *)       log_err "No release build for $(uname -m)"; return 1 ;;
+    esac
+}
+
+# @name fetch_verified
+# @description Download a file and keep it only if its SHA-256 is the published one.
+# @param $1 string  URL
+# @param $2 string  SHA-256, 64 hex digits -- anything else is refused, so a checksum
+#                   that could not be looked up never passes as "nothing to check"
+# @param $3 string  Where to write it
+# @returns 0 verified; 1 not downloaded or not the right file (which is removed)
+# @example fetch_verified "$url" "$sha" "$tmp/go.tar.gz" || return 1
+fetch_verified() {
+    local url="$1" sha="$2" file="$3"
+    [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || { log_err "No checksum published for ${url##*/}"; return 1; }
+    log_step "Downloading ${url##*/}..."
+    curl -fsSL "$url" -o "$file" || { log_err "Download failed: ${url}"; return 1; }
+    if ! sha256sum -c --status - <<< "${sha}  ${file}"; then
+        rm -f "$file"
+        log_err "Checksum mismatch for ${url##*/} -- not installed"
+        return 1
+    fi
+}
+
 # @name ensure_shfmt
 # @description Install shfmt from its official GitHub release binary into
 #              /usr/local/bin, since shfmt is not packaged for dnf/EPEL. Resolves
@@ -587,13 +619,8 @@ ensure_shfmt() {
     fi
     command -v curl &>/dev/null || { log_err "curl is required to install shfmt"; return 1; }
 
-    # Map uname arch to shfmt's release naming.
     local arch
-    case "$(uname -m)" in
-        x86_64)  arch=amd64 ;;
-        aarch64) arch=arm64 ;;
-        *) log_err "Unsupported architecture: $(uname -m)"; return 1 ;;
-    esac
+    arch=$(release_arch) || return 1
 
     # Resolve the latest release tag (e.g. v3.10.0) from the GitHub API.
     local tag
@@ -608,15 +635,14 @@ ensure_shfmt() {
     local base="https://github.com/mvdan/sh/releases/download/${tag}"
     local tmp; tmp=$(mktemp -d) || { log_err "mktemp failed"; return 1; }
 
-    log_step "Downloading ${asset} (${tag}) and verifying checksum..."
-    if curl -fsSL "${base}/${asset}" -o "${tmp}/${asset}" \
-        && curl -fsSL "${base}/sha256sums.txt" -o "${tmp}/sums.txt" \
-        && (cd "$tmp" && grep " ${asset}\$" sums.txt | sha256sum -c --status -) \
+    local sha
+    sha=$(curl -fsSL "${base}/sha256sums.txt" | awk -v f="$asset" '$2 == f {print $1}') || sha=""
+    if fetch_verified "${base}/${asset}" "$sha" "${tmp}/${asset}" \
         && $SUDO install -m 755 "${tmp}/${asset}" /usr/local/bin/shfmt; then
         log_ok "shfmt installed: $(shfmt --version 2>/dev/null) (/usr/local/bin/shfmt)"
         rm -rf "$tmp"
     else
-        log_err "Failed to install shfmt ${tag} (download/checksum/install error)"
+        log_err "Failed to install shfmt ${tag}"
         rm -rf "$tmp"
         return 1
     fi

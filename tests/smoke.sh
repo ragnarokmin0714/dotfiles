@@ -265,6 +265,12 @@ run "stop_dev signals every process on the port, and no other" - \
 run "gds ,2 drops stash 2 only" - \
     'cp -r "'"$REPO"'" "$TMPDIR/gds" && cd "$TMPDIR/gds"; git_drop_stashes -y ,2
      [[ "$(git stash list | sed "s/.*work //" | paste -sd" ")" == "4 3 1" ]]'
+run "a download is kept only with the published checksum" - \
+    'd=$(mktemp -d); curl() { local o; while (( $# )); do [[ $1 == -o ]] && o=$2; shift; done; echo payload > "$o"; }
+     good=$(echo payload | sha256sum | cut -d" " -f1)
+     fetch_verified https://x.example/f "$good" "$d/f"; [[ -s "$d/f" ]]
+     ! fetch_verified https://x.example/f "${good//[0-9]/0}" "$d/f"; [[ ! -e "$d/f" ]]
+     out=$(fetch_verified https://x.example/f "" "$d/g" 2>&1) && exit 1; grep -q "No checksum published for f" <<< "$out"; [[ ! -e "$d/g" ]]'
 # White or bright yellow text disappears on a light terminal
 run "the prompt has no text that a light or a dark terminal would swallow" - \
     'cd "'"$REPO"'"; build_ps1; ! grep -qE "\[(37|93|97)m" <<< "$PS1"; [[ "$PS1" == *$'"'\\e[39m'"'* ]]'
