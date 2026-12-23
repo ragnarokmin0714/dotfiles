@@ -159,3 +159,7 @@ bash tests/run.sh      # lint + smoke + deploy, no root needed
   - host files kept, dropped files removed;
   - refusal of broken input;
   - dry runs of every module on Ubuntu 20.04/22.04, Rocky 9 and RHEL 9.
+
+## License
+
+[MIT](LICENSE)
