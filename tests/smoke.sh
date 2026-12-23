@@ -9,6 +9,9 @@
 #   - with no terminal, which is what cron and pipes look like: confirm must say no,
 #     menus must cancel, nothing may wait for input;
 #   - on both distro families (OS_FAMILY preset): the platform globals must agree.
+# HOME and the git repository are throwaway ones holding something to lose (a cache, a
+# stash): these commands delete things, and the day one breaks, it must fail a check
+# here, not empty the home of whoever runs the suite.
 #
 # USAGE: bash tests/smoke.sh        (no root needed)
 # EXIT:  0 all passed, 1 any failed
@@ -17,13 +20,23 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENTRY="$ROOT/configs/alias/.bash_aliases"
-pass=0 fail=0
+pass=0 fail=0 skip=0
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+TEST_HOME="$TMP/home" REPO="$TMP/repo" BIN="$TMP/bin"
+CACHE="$TEST_HOME/proj/target/debug/incremental"
+mkdir -p "$CACHE" "$BIN"
+echo '[package]' > "$TEST_HOME/proj/Cargo.toml"
+echo 'compiled' > "$CACHE/unit.o"
+tgit() { git -C "$REPO" -c user.name=t -c user.email=t@example.com "$@"; }
+git init -q "$REPO" && tgit commit -q --allow-empty -m first && tgit branch other
+for i in 1 2 3 4; do echo "$i" > "$REPO/f"; tgit add f; tgit stash push -q -m "work $i"; done
 
 # run <label> <family|-> <script>: the script runs after sourcing the library in a
 # clean, strict, terminal-less bash; it passes when it exits 0.
 run() {
     local label="$1" family="$2" script="$3" out
-    local -a env=(HOME="$HOME" USER="${USER:-$(id -un)}" TERM=dumb
+    local -a env=(HOME="$TEST_HOME" TMPDIR="$TMP" USER="${USER:-$(id -un)}" TERM=dumb
                   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin)
     local -a preset=()
     [[ "$family" != - ]] && read -ra preset <<< "$family"
@@ -76,15 +89,16 @@ run "UI_ASSUME_YES=1 makes confirm say yes" - 'UI_ASSUME_YES=1 confirm "Proceed?
 run "ask fails instead of waiting" - '! ask v "Name"'
 run "radioselect cancels at end of input" - '! radioselect v "Pick" 0 a b c && [[ -z $v ]]'
 run "multiselect cancels at end of input" - '! multiselect v "Pick" a b c 2>/dev/null && [[ -z $v ]]'
-run "a git menu command fails with usage" - 'cd "'"$ROOT"'"; out=$(git_switch_and_pull 2>&1) && exit 1; grep -q usage <<< "$out"'
-run "gds without indices fails with usage" - 'cd "'"$ROOT"'"; ! git_drop_stashes >/dev/null 2>&1 || ! git stash list | grep -q .'
+run "a git menu command fails with usage" - 'cd "'"$REPO"'"; out=$(git_switch_and_pull 2>&1) && exit 1; grep -q usage <<< "$out"'
+run "gds without indices fails with usage and drops nothing" - \
+    'cd "'"$REPO"'"; [[ $(git stash list | wc -l) == 4 ]]; out=$(git_drop_stashes 2>&1) && exit 1
+     grep -q usage <<< "$out"; [[ $(git stash list | wc -l) == 4 ]]'
 
 echo ""
 echo "== commands =="
 run "every public command has its alias" - 'for a in pi pe prm toolkit sup sps sys-alerts clock-skew os-upgrade cud chc dut ds dg gfm gpcb gswp gcr gds gcmb grd gfl amend rs fp fm ngs nvm-i nvm-up devtest headless win-clippy; do alias "$a" >/dev/null; done'
 run "-h prints usage and succeeds" - 'for f in sys_update sys_patch_status sys_alerts clock_skew os_upgrade clean_up_disk clean_home_caches sys_toolkit pkg_install run_project stop_dev tz git_clean_merged git_drop_stashes sys_devtest run_headless win_clippy; do $f -h | grep -q usage; done'
 run "unknown options are refused" - '! sys_update --bogus 2>/dev/null && ! sys_patch_status --bogus 2>/dev/null && ! clean_up_disk --bogus 2>/dev/null && ! os_upgrade --bogus 2>/dev/null'
-run "sys_update -n prints, runs nothing" - 'sys_update -n | grep -q "upgrade"'
 # A kernel security fix is a new package (linux-image-<next ABI>): plain upgrade keeps it back
 run "apt upgrade installs new packages, removes none" "OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04" \
     'out=$(sys_update -n); grep -q "apt-get upgrade --with-new-pkgs" <<< "$out" && ! grep -q full-upgrade <<< "$out"'
@@ -96,8 +110,6 @@ run "every apt-get of the daily run waits for a busy lock" "OS_FAMILY=debian OS_
 # Stand-ins on PATH (so `env apt-get` finds them too) for sudo, apt-get and dpkg, logging
 # each call to $STUB/calls. Like the real one, apt-get refuses to upgrade while dpkg's
 # journal holds an entry; dpkg (--configure -a) empties it.
-BIN=$(mktemp -d)
-trap 'rm -rf "$BIN"' EXIT
 printf '%s\n' '#!/bin/sh' 'exec "$@"' > "$BIN/sudo"
 printf '%s\n' '#!/bin/sh' 'echo "apt-get $*" >> "$STUB/calls"' \
     'case " $* " in *" upgrade "*) [ -z "$(ls "$DPKG_ADMIN_DIR/updates")" ] || exit 100; exit "${UPGRADE_RC:-0}" ;; esac' > "$BIN/apt-get"
@@ -105,6 +117,9 @@ printf '%s\n' '#!/bin/sh' 'echo "dpkg $*" >> "$STUB/calls"' 'rm -f "$DPKG_ADMIN_
 chmod +x "$BIN"/*
 APT_HOST="OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04"
 STUBS='STUB=$(mktemp -d -p '"$BIN"'); mkdir "$STUB/updates"; export STUB DPKG_ADMIN_DIR=$STUB PATH='"$BIN"':$PATH'
+run "-n of the maintenance commands runs neither apt-get nor dpkg" "$APT_HOST" \
+    "$STUBS"'; sys_patch_status() { :; }; out=$(sys_update -n; clean_up_disk -n; sys_maintain -n 2>&1)
+     grep -q upgrade <<< "$out"; grep -q autoremove <<< "$out"; [[ ! -e "$STUB/calls" ]]'
 # A disk that filled up half way through an upgrade leaves dpkg's journal behind, and apt
 # then refuses every later run until a person finishes it. Unattended, so no conffile
 # question may stop it either.
@@ -166,9 +181,14 @@ if command -v jq >/dev/null; then
         "$PRO"'; ON="{\"name\":\"esm-apps\"}"; out=$(sys_patch_status)
          grep -q "1 CVE(s) fixed in esm-apps, not installed" <<< "$out" && ! grep -q "needs Ubuntu Pro" <<< "$out"'
 else
-    echo "  SKIP  sps and Ubuntu Pro: needs jq"
+    echo "  SKIP  sps and Ubuntu Pro: needs jq"; skip=$((skip + 1))
 fi
-run "clean_home_caches -n deletes nothing" - 'clean_home_caches -n >/dev/null'
+run "clean_home_caches -n lists a cache and deletes nothing" - \
+    'out=$(clean_home_caches -n); grep -q "proj/target/debug/incremental" <<< "$out"; [[ -f "'"$CACHE"'/unit.o" ]]'
+run "...with no terminal and no -y it deletes nothing either" - \
+    '! clean_home_caches >/dev/null 2>&1; [[ -f "'"$CACHE"'/unit.o" ]]'
+run "...and -y deletes the cache, not the project around it" - \
+    'clean_home_caches -y >/dev/null; [[ ! -e "'"$CACHE"'" && -f "$HOME/proj/Cargo.toml" ]]'
 run "log helpers write the DOTFILES_LOG_FILE sink" - 'f=$(mktemp); DOTFILES_LOG_FILE=$f log_ok probe >/dev/null; grep -q "\[OK\] probe" "$f"; rm -f "$f"'
 run "prompt hook is added once and keeps PROMPT_COMMAND" - 'PROMPT_COMMAND=title; prompt_enable; prompt_enable; [[ $PROMPT_COMMAND == "build_ps1;title" ]]'
 run "build_ps1 sets a prompt" - 'build_ps1; [[ $PS1 == *"\\W"* ]]'
@@ -247,6 +267,6 @@ run "a distro is added by its hooks alone" "OS_FAMILY=debian OS_ID=testos OS_VER
      os_upgrade -n run 2>&1 | grep -q HOOKED && ! OS_ID=debian os_upgrade -n run >/dev/null 2>&1'
 
 echo ""
-echo "Assertions: ${pass} passed, ${fail} failed"
+echo "Assertions: ${pass} passed, ${fail} failed, ${skip} skipped"
 (( fail == 0 )) || { echo "SMOKE: FAIL"; exit 1; }
 echo "SMOKE: PASS"
