@@ -116,11 +116,10 @@ alias gfm='git_fetch_merge'
 alias git-fetch-merge='git_fetch_merge'
 
 # @name git_clean_merged
-# @description Delete local branches already merged into a base branch. Lists them
-#              and confirms first. Uses `git branch -d`, never -D, so git itself
-#              refuses any branch with unmerged commits; the base and current branches
-#              are never listed. Deleted branches stay in the reflog for ~90 days:
-#              `git branch <name> <sha>`. Run `gfp` first so the base is up to date.
+# @description Delete every local branch already merged into a base branch, through
+#              git_delete_refs: it lists them, confirms, and prints how to undo each.
+#              The base and current branches are never listed. Run `gfp` first so the
+#              base is up to date.
 #              NOTE: needs real merge commits -- under squash or rebase merges
 #              `git branch --merged` cannot see the merge, so nothing lists.
 # @param $1              string  Base branch (default: GIT_MAIN_BRANCH)
@@ -129,11 +128,11 @@ alias git-fetch-merge='git_fetch_merge'
 # @example gcmb
 # @example gcmb -n develop
 git_clean_merged() {
-    local dry=0 yes=0 base="" usage="usage: git_clean_merged [-n] [-y] [base-branch]"
+    local base="" usage="usage: git_clean_merged [-n] [-y] [base-branch]"
+    local -a flags=()
     while (( $# )); do
         case "$1" in
-            -n | --dry-run) dry=1 ;;
-            -y | --yes)     yes=1 ;;
+            -n | --dry-run | -y | --yes) flags+=("$1") ;;
             -h | --help)    echo "$usage"; return 0 ;;
             -*) log_err "Unknown option: $1 -- ${usage}"; return 1 ;;
             *)  base="$1" ;;
@@ -153,25 +152,149 @@ git_clean_merged() {
     done < <(git branch --merged "$base" --format='%(refname:short)')
     (( ${#candidates[@]} )) || { log_info "No merged branches to clean (base: ${base})"; return 0; }
 
-    log_head "Merged into ${base} (${#candidates[@]})"
-    printf '  %s\n' "${candidates[@]}"
-    log_info "Kept: ${base} (base)${current:+, ${current} (current)}, and every unmerged branch"
-    (( dry )) && { log_info "Dry run -- nothing deleted"; return 0; }
-    (( yes )) || confirm "Delete these ${#candidates[@]} branches?" || { log_info "Cancelled"; return 0; }
-
-    local deleted=0 skipped=0
-    for b in "${candidates[@]}"; do
-        if git branch -d "$b" &>/dev/null; then
-            log_ok "Deleted: ${b}"; (( deleted++ ))
-        else
-            # -d also refuses a branch checked out in another worktree
-            log_warn "Skipped: ${b} (refused by git branch -d)"; (( skipped++ ))
-        fi
-    done
-    log_info "Deleted ${deleted}, skipped ${skipped}. Recover with: git branch <name> <sha> (see git reflog)"
+    log_info "Merged into ${base}: ${#candidates[@]}. Kept: ${base} (base)${current:+, ${current} (current)}, and every unmerged branch"
+    git_delete_refs -b "$base" "${flags[@]}" "${candidates[@]/#/refs/heads/}"
 }
 alias git-clean-merged='git_clean_merged'
 alias gcmb='git_clean_merged'
+
+# @name git_delete_refs
+# @description Delete branches and tags, here and on the remote, from one list. Each goes
+#              by one name:
+#                feature-x         a branch here     origin/feature-x   on the remote
+#                tags/v1.0         a tag here        origin/tags/v1.0   on the remote
+#              Name them, as globs too (quoted), or pick them from a menu. A glob reaches
+#              the remote only when it starts with "origin/". Lists what it will delete,
+#              marks branches the base does not contain, and confirms first; every
+#              deletion prints the command that undoes it. The current branch, the base
+#              and GIT_MAIN_BRANCH are never offered.
+#              NOTE: a branch merged by squash or rebase counts as not merged. On GitHub,
+#              deleting a tag turns its release back into a draft.
+# @param $@              string  Names or globs (default: menu)
+# @param -n | --dry-run  flag    List only, delete nothing
+# @param -y | --yes      flag    Delete without asking
+# @param -b | --base     string  Branch to compare with (default: GIT_MAIN_BRANCH)
+# @param -r | --remote   string  Remote (default: GIT_REMOTE)
+# @depends multiselect (.bash_ui)
+# @example gdel                                    # menu of everything
+# @example gdel feature-x origin/feature-x
+# @example gdel -n 'tags/v0.1.0-rc.*' 'origin/tags/v0.1.0-rc.*'
+git_delete_refs() {
+    local dry=0 yes=0 base="$GIT_MAIN_BRANCH" remote="$GIT_REMOTE"
+    local usage="usage: git_delete_refs [-n] [-y] [-b base] [-r remote] [name | 'glob' ...]"
+    local -a wanted=()
+    while (( $# )); do
+        case "$1" in
+            -n | --dry-run) dry=1 ;;
+            -y | --yes)     yes=1 ;;
+            -b | --base)    base="${2:-}"; [[ -n "$base" ]] || { log_err "$usage"; return 1; }; shift ;;
+            -r | --remote)  remote="${2:-}"; [[ -n "$remote" ]] || { log_err "$usage"; return 1; }; shift ;;
+            -h | --help)    echo "$usage"; return 0 ;;
+            -*) log_err "Unknown option: $1 -- ${usage}"; return 1 ;;
+            *)  wanted+=("$1") ;;
+        esac
+        shift
+    done
+    _git_need_repo || return 1
+    (( ${#wanted[@]} )) || ui_tty || { log_err "$usage"; return 1; }
+    local tip
+    tip=$(git rev-parse --verify --quiet "refs/heads/${base}" ||
+          git rev-parse --verify --quiet "refs/remotes/${remote}/${base}") ||
+        { log_err "Base branch not found: ${base}"; return 1; }
+
+    # A network round trip, so only when something on the remote can be meant
+    local theirs=""
+    if (( ${#wanted[@]} == 0 )) || [[ " ${wanted[*]}" == *" ${remote}/"* ]]; then
+        log_info "Reading ${remote}..."
+        if ! theirs=$(git ls-remote --heads --tags --refs --sort=version:refname "$remote"); then
+            (( ${#wanted[@]} == 0 )) || { log_err "Cannot read ${remote}"; return 1; }
+            log_warn "Cannot read ${remote} -- listing this repository only"
+        fi
+    fi
+
+    # Parallel lists; where is empty for a ref of this repository, else the remote
+    local -a names=() refs=() shas=() where=() labels=()
+    local current at sha ref name what
+    current=$(git symbolic-ref --short HEAD 2>/dev/null) || current=""
+    while read -r at sha ref; do
+        name="${ref#refs/heads/}" what="branch"
+        if [[ "$ref" == refs/tags/* ]]; then
+            name="${ref#refs/}" what="tag"
+        elif [[ "$name" == "$base" || "$name" == "$GIT_MAIN_BRANCH" || "$at$name" == ".$current" ]]; then
+            continue
+        fi
+        if [[ "$at" == . ]]; then at=""; else name="${at}/${name}" what+=" on ${at}"; fi
+        if ! git cat-file -e "$sha" 2>/dev/null; then
+            what+=", never fetched: no undo"
+        elif [[ "$ref" == refs/heads/* ]] && ! git merge-base --is-ancestor "$sha" "$tip"; then
+            what+=", NOT merged into ${base}"
+        fi
+        names+=("$name") refs+=("$ref") shas+=("${sha:0:12}") where+=("$at")
+        labels+=("$(printf '%-36s %s' "$name" "$what")")
+    done < <(git for-each-ref --sort=version:refname --format='. %(objectname) %(refname)' refs/heads refs/tags
+             [[ -z "$theirs" ]] || echo "${remote} ${theirs//$'\n'/$'\n'"${remote} "}")
+    (( ${#names[@]} )) || { log_info "No branches or tags to delete"; return 0; }
+
+    local picks="" want i hit
+    if (( ${#wanted[@]} == 0 )); then
+        multiselect picks "Delete which branches and tags?" "${labels[@]}" || { log_info "Cancelled"; return 0; }
+    fi
+    for want in "${wanted[@]}"; do
+        hit=0
+        for i in "${!names[@]}"; do
+            if [[ -n "${where[$i]}" ]]; then
+                [[ "$want" == "$remote"/* ]] || continue
+            elif [[ "${refs[$i]}" == "$want" ]]; then   # the full name, as git_clean_merged gives it
+                hit=1 picks+=" $i"; continue
+            fi
+            # shellcheck disable=SC2053  # unquoted: a glob
+            [[ "${names[$i]}" == $want ]] || continue
+            hit=1
+            [[ " $picks " == *" $i "* ]] || picks+=" $i"
+        done
+        (( hit )) || { log_err "No branch or tag to delete: ${want} (the current, base and main branches are kept)"; return 1; }
+    done
+    local -a chosen=() push=()
+    read -ra chosen <<< "$picks"
+    (( ${#chosen[@]} )) || { log_info "Nothing selected"; return 0; }
+
+    log_head "To delete (${#chosen[@]})"
+    for i in "${chosen[@]}"; do
+        printf '  %s\n' "${labels[$i]}"
+        [[ -z "${where[$i]}" ]] || push+=("${refs[$i]}")
+    done
+    (( dry )) && { log_info "Dry run -- nothing deleted"; return 0; }
+    local question="Delete these ${#chosen[@]}"
+    (( ${#push[@]} )) && question+=", ${#push[@]} of them on ${remote} for everyone"
+    (( yes )) || confirm "${question}?" || { log_info "Cancelled"; return 0; }
+
+    # One push for all of the remote's: one sign-in. Git says why on stderr when it refuses.
+    local out="" undo gone failed=0
+    if (( ${#push[@]} )); then
+        out=$(git push --porcelain --delete "$remote" "${push[@]}") || failed=1
+    fi
+    for i in "${chosen[@]}"; do
+        ref="${refs[$i]}" sha="${shas[$i]}" gone=0
+        if [[ -n "${where[$i]}" ]]; then
+            undo="git push ${remote} ${sha}:${ref}"
+            if [[ "$out" == *$'-\t:'"${ref}"$'\t'* ]]; then gone=1; fi
+        elif [[ "$ref" == refs/tags/* ]]; then
+            undo="git tag ${ref#refs/tags/} ${sha}"
+            if git tag -d "${ref#refs/tags/}" >/dev/null; then gone=1; fi
+        else
+            undo="git branch ${ref#refs/heads/} ${sha}"
+            if git branch -D "${ref#refs/heads/}" >/dev/null; then gone=1; fi
+        fi
+        if (( gone )); then
+            log_ok "Deleted ${names[$i]}  (undo: ${undo})"
+        else
+            log_err "Not deleted: ${names[$i]}"; failed=1
+        fi
+    done
+    return "$failed"
+}
+alias git-delete-refs='git_delete_refs'
+alias gdel='git_delete_refs'
 
 # @name git_switch_and_pull
 # @description Switch to a local branch, then pull the integration branch into it

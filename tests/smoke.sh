@@ -110,7 +110,7 @@ run "gds without indices fails with usage and drops nothing" - \
 
 echo ""
 echo "== commands =="
-run "every public command has its alias" - 'for a in pi pe prm toolkit sup sps sys-alerts clock-skew os-upgrade cud chc dut ds dg gfm gpcb gswp gcr gds gcmb grd gfl amend rs fp fm ngs nvm-i nvm-up devtest headless win-clippy; do alias "$a" >/dev/null; done'
+run "every public command has its alias" - 'for a in pi pe prm toolkit sup sps sys-alerts clock-skew os-upgrade cud chc dut ds dg gfm gpcb gswp gcr gds gcmb gdel grd gfl amend rs fp fm ngs nvm-i nvm-up devtest headless win-clippy; do alias "$a" >/dev/null; done'
 # Every function an alias points at is a command. One that ignores -h does its work
 # instead: free_mem dropped the caches, ntp_sync restarted the service. Left out are the
 # menus and the prompt's segment: parts for other code, not commands.
@@ -265,6 +265,47 @@ run "stop_dev signals every process on the port, and no other" - \
 run "gds ,2 drops stash 2 only" - \
     'cp -r "'"$REPO"'" "$TMPDIR/gds" && cd "$TMPDIR/gds"; git_drop_stashes -y ,2
      [[ "$(git stash list | sed "s/.*work //" | paste -sd" ")" == "4 3 1" ]]'
+# A clone with a remote of its own: main, one merged and one unmerged branch, two tags,
+# all of them pushed. `left` lists what is still there, on both sides.
+GDEL='d=$(mktemp -d); git init -q --bare "$d/hub"; cp -r "'"$REPO"'" "$d/work"; cd "$d/work"
+      export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@e GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@e
+      git branch -D -q other; git branch -M main; git branch merged; git switch -q -c wip
+      git commit -q --allow-empty -m wip; git switch -q main; git tag v1; git tag -a v2 -m two
+      git remote add origin "$d/hub"; git push -q origin main merged wip v1 v2
+      left() { { git for-each-ref --format="%(refname:lstrip=1)" refs/heads refs/tags
+                 git ls-remote --heads --tags --refs origin | sed "s|.*refs/|origin/|"; } | sort | paste -sd" "; }
+      all="heads/main heads/merged heads/wip origin/heads/main origin/heads/merged origin/heads/wip"
+      all+=" origin/tags/v1 origin/tags/v2 tags/v1 tags/v2"; [[ "$(left)" == "$all" ]];'
+run "gdel without names, or a yes, deletes nothing" - \
+    "$GDEL"' out=$(git_delete_refs 2>&1) && exit 1; grep -q usage <<< "$out"
+     git_delete_refs wip origin/wip; git_delete_refs -n -y "*" "origin/*"; [[ "$(left)" == "$all" ]]'
+run "gdel deletes what it is told, here and on the remote" - \
+    "$GDEL"' git_delete_refs -y wip origin/merged "tags/*" origin/tags/v2
+     [[ "$(left)" == "heads/main heads/merged origin/heads/main origin/heads/wip origin/tags/v1" ]]'
+run "a gdel glob keeps off the remote, main and the current branch" - \
+    "$GDEL"' git switch -q wip; out=$(git_delete_refs -n "*" origin/tags/v1); grep -q "To delete (4)" <<< "$out"; git_delete_refs -y "*"
+     [[ "$(left)" == "heads/main heads/wip origin/heads/main origin/heads/merged origin/heads/wip origin/tags/v1 origin/tags/v2" ]]
+     git_delete_refs -y "origin/*" "tag*" 2>/dev/null && exit 1; git_delete_refs -y "origin/*"; [[ "$(left)" == "heads/main heads/wip origin/heads/main" ]]'
+run "a name gdel cannot find stops it before it deletes anything" - \
+    "$GDEL"' ! git_delete_refs -y wip origin/nope && ! git_delete_refs -y wip main; [[ "$(left)" == "$all" ]]'
+run "gdel marks what is not merged, and each undo it prints works" - \
+    "$GDEL"' before=$(git show-ref; git ls-remote --refs origin)
+     out=$(git_delete_refs -y wip merged tags/v1 tags/v2 origin/wip origin/tags/v2 2>&1)
+     [[ $(grep -c "NOT merged into main" <<< "$out") == 2 && $(grep -c "undo: git" <<< "$out") == 6 ]]
+     [[ "$(git show-ref; git ls-remote --refs origin)" != "$before" ]]
+     while read -r undo; do $undo 2>/dev/null; done < <(sed -n "s/.*(undo: \(.*\)).*/\1/p" <<< "$out")
+     [[ "$(git show-ref; git ls-remote --refs origin)" == "$before" ]]'
+# The keys a person would press: j moves, SPACE marks, ENTER confirms the menu, then y
+run "the gdel menu deletes the marked ones after a yes, and none after a no" - \
+    "$GDEL"' ui_tty() { :; }; printf " jj \n\n" | git_delete_refs; [[ "$(left)" == "$all" ]]
+     printf " jj \ny\n" | git_delete_refs
+     [[ "$(left)" == "heads/main heads/wip origin/heads/main origin/heads/merged origin/heads/wip origin/tags/v1 origin/tags/v2 tags/v2" ]]'
+run "a remote that refuses is reported, and the rest still goes" - \
+    "$GDEL"' git -C "$d/hub" config receive.denyDeletes true
+     out=$(git_delete_refs -y merged origin/merged 2>&1) && exit 1; grep -q "Not deleted: origin/merged" <<< "$out"
+     [[ "$(left)" == "${all/heads\/merged /}" ]]'
+run "gcmb deletes the merged branches here and nothing else" - \
+    "$GDEL"' git_clean_merged -n; [[ "$(left)" == "$all" ]]; git_clean_merged -y; [[ "$(left)" == "${all/heads\/merged /}" ]]'
 run "a download is kept only with the published checksum" - \
     'd=$(mktemp -d); curl() { local o; while (( $# )); do [[ $1 == -o ]] && o=$2; shift; done; echo payload > "$o"; }
      good=$(echo payload | sha256sum | cut -d" " -f1)

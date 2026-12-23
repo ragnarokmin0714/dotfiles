@@ -93,7 +93,7 @@ ask first (`-y` answers yes), and `-n` previews. `<command> -h` prints usage.
 | `.bash_functions` | `dotfiles`, `sys_update` (`sup`), `sys_maintain` (`sys-maint`), `os_upgrade` (`os-upgrade`), `ntp-sync/-status/-fix`, `clock-skew`, `sys-alerts` (run by every interactive shell), `tz`, `find_path` (`fp`), `free_mem` (`fm`), `run_project` (`run-prj`), `stop_dev`, `rs`, `lh*`, `svc-*` |
 | `.bash_pkg` | `pkg_installed` (`pi`), `pkg_ensure` (`pe`), `pkg_remove` (`prm`), `pkg_install`, `pkg_enable_epel`, `sys_toolkit` (`toolkit`), `ensure_shfmt` |
 | `.bash_disk` | `disk_status` (`ds`), `disk_usage_top` (`dut`), `clean_up_disk` (`cud`), `clean_home_caches` (`chc`), `disk_grow` (`dg`) |
-| `.bash_git` | `gfm`, `gswp`, `gcr`, `gpcb`, `gcmb`, `gds`, `grd`, `gfl`, `amend`, `gpm`, `safe-push` |
+| `.bash_git` | `gfm`, `gswp`, `gcr`, `gpcb`, `gcmb`, `gdel` (branches and tags, here and on the remote), `gds`, `grd`, `gfl`, `amend`, `gpm`, `safe-push` |
 | `.bash_dev` | `sys_devtest` (`devtest`), `run_headless` (`headless`: a command on a private, short-lived Xvfb — no TCP, one-time cookie, no GLX), `win_clippy` (`win-clippy`) |
 | `.bash_prompt` | the `[user(group)@host:ip dir (branch hash status)]$` prompt |
 | `.bash_nginx`, `.bash_mongo`, `.bash_nvm` | `ngs`/`ngtr`/`ngl`; `mdb*` (configured in `.bash_local`); `nvm-i`/`nvm-uni`/`nvm-up` |
