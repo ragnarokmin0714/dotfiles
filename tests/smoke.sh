@@ -262,6 +262,14 @@ run "stop_dev signals every process on the port, and no other" - \
             echo "LISTEN 0 511 [::1]:3001 *:* users:((\"vite\",pid=73,fd=8))"
             echo "LISTEN 0 511 *:80 *:* users:((\"nginx\",pid=9,fd=6))"; }
      kill() { echo "kill $*"; }; out=$(stop_dev 3001); grep -qx "kill -s TERM 71 72 73" <<< "$out"'
+run "serve_dir names each page and serves the folder to this machine only" - \
+    'd=$(mktemp -d); touch "$d/index.html" "$d/reports.html"; ss() { :; }; python3() { echo "python3 $*"; }
+     out=$(serve_dir "$d" 9000); grep -q "http://localhost:9000/index.html" <<< "$out"; grep -q "9000/reports.html" <<< "$out"
+     grep -qx "python3 -I -m http.server 9000 --bind 127.0.0.1 -d $d" <<< "$out"'
+run "...and starts nothing on a taken port, a bad port or a missing folder" - \
+    'ss() { echo "LISTEN 0 5 127.0.0.1:8765 *:* users:((\"python3\",pid=71,fd=3))"; }; python3() { echo STARTED; }
+     out=$(serve_dir "$HOME" 2>&1) && exit 1; [[ "$out" == *"taken by python3 (pid 71)"* && "$out" != *STARTED* ]]
+     for bad in "$HOME 80a" "$HOME/none 9000" "" "-x"; do out=$(serve_dir $bad 2>&1) && exit 1; [[ "$out" != *STARTED* ]]; done'
 run "gds ,2 drops stash 2 only" - \
     'cp -r "'"$REPO"'" "$TMPDIR/gds" && cd "$TMPDIR/gds"; git_drop_stashes -y ,2
      [[ "$(git stash list | sed "s/.*work //" | paste -sd" ")" == "4 3 1" ]]'

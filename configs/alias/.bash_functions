@@ -1178,3 +1178,33 @@ stop_dev() {
     kill -s "$sig" "${pids[@]}"
 }
 alias stop-dev='stop_dev'
+
+# @name serve_dir
+# @description Show a folder of web pages in a browser: prints each page's address and
+#              serves the folder until Ctrl+C. Only this machine can reach it
+#              (127.0.0.1); VS Code forwards the port to the computer it runs on.
+# @param $1          string  Folder to show
+# @param $2          int     Port (default: 8765)
+# @example serve_dir ~/site
+# @example serve_dir ~/site 9000
+# @example finweb              # financer's dashboard and reports
+serve_dir() {
+    local usage="usage: serve_dir <folder> [port]"
+    ui_help "$usage" "${!#}" && return 0  # the last one: finweb already gives the folder
+    [[ "${1:--}" != -* ]] || { log_err "$usage"; return 1; }
+    local dir="$1" port="${2:-8765}" page user
+    [[ -d "$dir" ]] || { log_err "No such folder: ${dir}"; return 1; }
+    [[ "$port" != *[!0-9]* ]] || { log_err "Not a port: ${port} -- ${usage}"; return 1; }
+
+    for page in "$dir"/*.html; do
+        [[ -e "$page" ]] && log_info "http://localhost:${port}/${page##*/}"
+    done
+    user=$(_listening_ports | awk -F'\t' -v p="$port" '$1 == p && !n++ {print $3 " (pid " $2 ")"}')
+    if [[ -n "$user" ]]; then
+        log_warn "Port ${port} is taken by ${user}: already open? Else 'stop-dev ${port}', or give another port"
+        return 1
+    fi
+    log_step "Ctrl+C stops it"
+    python3 -I -m http.server "$port" --bind 127.0.0.1 -d "$dir"
+}
+alias finweb='serve_dir "$HOME/financer/data/dashboard"'
