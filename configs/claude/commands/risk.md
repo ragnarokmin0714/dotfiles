@@ -42,8 +42,9 @@ Roger asked for them on 2026-12-11. `scripts/risk_summary.py` writes the tables 
 
 ## Steps
 
-1. **Refresh the report.** In `~/financer`, run `bash ops/job.sh risk` (it takes the same lock as the timers, so it never overlaps the 15:40 / 21:30 runs) and read the new line at the end of `data/logs/cron.log`.
+1. **Refresh the report.** In `~/financer`, run `bash ops/job.sh risk --if-needed` (it takes the same lock as the timers, so it never overlaps the 15:40 / 21:30 runs) and read the new line at the end of `data/logs/cron.log`.
    - `exit=0`: fine. `exit=3`: some sources were missing, and the report says which; carry on.
+   - `exit=4`: the newest report already has every figure of its day and no trading day has closed since, so nothing was fetched. Use the report named on that line; do not run it again without the flag.
    - `skipped: previous run still going`: a timer run is in progress; wait for it to finish (watch the lock, do not sleep-poll blindly), then use its report.
    - `failed`: show the logged error and stop.
    - Read `data/risk/<資料日>.md`. Say which trading day the data is for: before ~15:00 the institutional figures are still yesterday's, and margin and the maintenance ratio only arrive after ~21:00 (the 21:30 run fills them in).
