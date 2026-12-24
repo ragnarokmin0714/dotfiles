@@ -38,7 +38,8 @@ Roger asked for them on 2026-12-11. `scripts/risk_summary.py` writes the tables 
      6. 劇本: what the period's 紀錄 rows changed.
    - Close with one sentence that names the period's situation, then 「以上是資料整理，不是買賣建議。」
    - Then change the file's header line `- 白話總結：…` to `- 白話總結：已補（<YYYY-MM-DD>）`, and run `python3 -I scripts/risk_summary.py --index` to refresh INDEX.md.
-4. **Reply** with the 白話總結, the file's path, and whether the period is 完整 or 未完整.
+4. **Redraw the pages**: run `python3 -I ~/financer/scripts/pages.py` (two seconds, no network), so the summary can be read in the browser. A failure here changes nothing about the summary: say so in one line and go on.
+5. **Reply** with the 白話總結, the file's path, and whether the period is 完整 or 未完整.
 
 ## Steps
 
@@ -104,7 +105,8 @@ Roger asked for them on 2026-12-11. `scripts/risk_summary.py` writes the tables 
    - Put a line with the generation time under the title.
    - A rerun of the same label on the same day overwrites the file.
    - Never write `<YYYY-MM-DD>.md`: that file is risk.py's own report.
-6. **Reply** with the briefing and the saved path.
+6. **Redraw the pages**: run `python3 -I ~/financer/scripts/pages.py` (two seconds, no network), so the briefing stands with the rest of its day in the browser. A failure here changes nothing about the briefing: say so in one line and go on. Not needed for `--date`, which saves nothing.
+7. **Reply** with the briefing and the saved path.
 
 ## Rules
 

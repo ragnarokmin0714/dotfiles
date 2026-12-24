@@ -48,7 +48,8 @@ $ARGUMENTS may be loose ("先跌到 33000 再漲到 49000，一年", "33k 49k 6m
      - The break-even volatility next to the current 20-day volatility, in one plain line.
      - The deepest loss as the worst point on the way, not the end result.
      - One closing sentence on what the run shows, without saying which to hold.
-4. **Reply** with the briefing and the saved path. End with 「以上是資料整理，不是買賣建議。」
+4. **Redraw the pages**: run `python3 -I ~/financer/scripts/pages.py` (two seconds, no network), so the run can be read in the browser. A failure here changes nothing about the run: say so in one line and go on. With `--report`, do it last, after the report and its `INDEX.md` row are saved.
+5. **Reply** with the briefing and the saved path. End with 「以上是資料整理，不是買賣建議。」
 
 ## --report
 
