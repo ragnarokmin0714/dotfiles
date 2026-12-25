@@ -320,6 +320,17 @@ run "a download is kept only with the published checksum" - \
      fetch_verified https://x.example/f "$good" "$d/f"; [[ -s "$d/f" ]]
      ! fetch_verified https://x.example/f "${good//[0-9]/0}" "$d/f"; [[ ! -e "$d/f" ]]
      out=$(fetch_verified https://x.example/f "" "$d/g" 2>&1) && exit 1; grep -q "No checksum published for f" <<< "$out"; [[ ! -e "$d/g" ]]'
+# shfmt stopped shipping sha256sums.txt at v3.13.0; the digest is in the release JSON,
+# one line, other assets around it. Anything but these two URLs is a 404.
+run "shfmt installs with the digest GitHub lists for its own asset, never another" - \
+    'd=$(mktemp -d); SUDO=""; release_arch() { echo arm64; }
+     pay=$(echo shfmt-bin | sha256sum | cut -d" " -f1)
+     json() { printf "{\"tag_name\":\"v9.1.0\",\"name\":\"\",\"assets\":[{\"name\":\"shfmt_v9.1.0_linux_amd64\",\"uploader\":{\"login\":\"m\"},\"digest\":\"sha256:%s\",\"browser_download_url\":\"x\"},{\"name\":\"shfmt_v9.1.0_linux_arm64\",\"uploader\":{\"login\":\"m\"},\"digest\":\"sha256:%s\",\"browser_download_url\":\"x\"}]}" "$pay" "$1"; }
+     curl() { local o="" u=""; while (( $# )); do case $1 in -o) o=$2; shift ;; http*) u=$1 ;; esac; shift; done
+              case $u in */releases/latest) json "$digest" ;; */download/v9.1.0/shfmt_v9.1.0_linux_arm64) echo shfmt-bin > "$o" ;; *) return 22 ;; esac; }
+     install() { cp "${@: -2:1}" "$d/installed"; }
+     digest=$pay; ensure_shfmt -f; [[ "$(cat "$d/installed")" == shfmt-bin ]]
+     rm "$d/installed"; digest=${pay//[0-9]/0}; ! ensure_shfmt -f; [[ ! -e "$d/installed" ]]'
 # White or bright yellow text disappears on a light terminal
 run "the prompt has no text that a light or a dark terminal would swallow" - \
     'cd "'"$REPO"'"; build_ps1; ! grep -qE "\[(37|93|97)m" <<< "$PS1"; [[ "$PS1" == *$'"'\\e[39m'"'* ]]'

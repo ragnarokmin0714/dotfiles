@@ -499,8 +499,8 @@ fetch_verified() {
 # @name ensure_shfmt
 # @description Install shfmt from its official GitHub release binary into
 #              /usr/local/bin, since shfmt is not packaged for dnf/EPEL. Resolves
-#              the latest version, downloads the matching linux binary plus the
-#              release checksum file, verifies the SHA-256, then installs it mode
+#              the latest version, downloads the matching linux binary, verifies it
+#              against the SHA-256 the release lists for it, then installs it mode
 #              755. Idempotent: skips if shfmt is already on PATH unless -f is given.
 # @param -f | --force  flag  Reinstall even if shfmt is already present (upgrade)
 # @example ensure_shfmt        # install shfmt if missing
@@ -519,10 +519,11 @@ ensure_shfmt() {
     local arch
     arch=$(release_arch) || return 1
 
-    # Resolve the latest release tag (e.g. v3.10.0) from the GitHub API.
-    local tag
-    tag=$(curl -fsSL https://api.github.com/repos/mvdan/sh/releases/latest \
-        | grep -oP '"tag_name":\s*"\K[^"]+')
+    # The latest release (tag e.g. v3.15.0) from the GitHub API. Its JSON also carries
+    # each asset's SHA-256 ("digest"): shfmt has published no sha256sums.txt since v3.13.0.
+    local json tag
+    json=$(curl -fsSL https://api.github.com/repos/mvdan/sh/releases/latest) || json=""
+    tag=$(grep -oP '"tag_name":\s*"\K[^"]+' <<< "$json" | head -n 1) || tag=""
     if [[ -z "$tag" ]]; then
         log_err "Failed to resolve latest shfmt version"
         return 1
@@ -532,8 +533,12 @@ ensure_shfmt() {
     local base="https://github.com/mvdan/sh/releases/download/${tag}"
     local tmp; tmp=$(mktemp -d) || { log_err "mktemp failed"; return 1; }
 
+    # One key per line, then the digest that follows this asset's name, before the next name
     local sha
-    sha=$(curl -fsSL "${base}/sha256sums.txt" | awk -v f="$asset" '$2 == f {print $1}') || sha=""
+    sha=$(tr ',{}' '\n\n\n' <<< "$json" | awk -v a="$asset" '
+        { sub(/^[ \t]+/, "") }
+        /^"name": *"/ { v = $0; sub(/^"name": *"/, "", v); sub(/"$/, "", v); f = (v == a); next }
+        f && /^"digest": *"sha256:/ { sub(/^"digest": *"sha256:/, ""); sub(/".*/, ""); print; exit }') || sha=""
     if fetch_verified "${base}/${asset}" "$sha" "${tmp}/${asset}" \
         && $SUDO install -m 755 "${tmp}/${asset}" /usr/local/bin/shfmt; then
         log_ok "shfmt installed: $(shfmt --version 2>/dev/null) (/usr/local/bin/shfmt)"
