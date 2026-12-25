@@ -269,7 +269,7 @@ D="$TMP/dry"
 mkdir -p "$D"
 export DB_PASSWORD=test-only STATIC_IP=10.0.0.5 GATEWAY=10.0.0.1 DNS_SERVERS="1.1.1.1 8.8.8.8" NETWORK_INTERFACE=eth0
 mapfile -t all < <(bash "$ROOT/install.sh" --list | awk 'NF && $1 !~ /^\[/ {print $1}' | grep -vx iso)
-for fam in "debian ubuntu 22.04" "debian ubuntu 20.04" "rhel rocky 9.4" "rhel rhel 9.4"; do
+for fam in "debian ubuntu 22.04" "debian ubuntu 20.04" "debian debian 12" "debian debian 13" "rhel rocky 9.4" "rhel rhel 9.4"; do
     read -r f id v <<< "$fam"
     if out=$(OS_FAMILY="$f" OS_ID="$id" OS_VERSION="$v" bash "$ROOT/install.sh" -n --root "$D" "${all[@]}" 2>&1); then
         ok "${id} ${v}: all ${#all[@]} modules plan cleanly"
