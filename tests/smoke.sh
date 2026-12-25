@@ -247,6 +247,13 @@ run "...with no terminal and no -y it deletes nothing either" - \
     '! clean_home_caches >/dev/null 2>&1; [[ -f "'"$CACHE"'/unit.o" ]]'
 run "...and -y deletes the cache, not the project around it" - \
     'clean_home_caches -y >/dev/null; [[ ! -e "'"$CACHE"'" && -f "$HOME/proj/Cargo.toml" ]]'
+# A member's own manifest makes cargo clean the workspace's target, not the one listed;
+# the stand-in resolves it the way cargo does.
+run "chc -d empties the build dir it listed, even inside a workspace" - \
+    'w=$HOME/ws; mkdir -p "$w/target/debug" "$w/member/target/debug"; echo x > "$w/member/target/debug/bin"
+     echo "[workspace]" > "$w/Cargo.toml"; echo "[package]" > "$w/member/Cargo.toml"
+     cargo() { local t=""; while (( $# )); do [[ $1 == --target-dir ]] && t=$2; shift; done; rm -rf -- "${t:-$HOME/ws/target}"; }
+     clean_home_caches -d -y -r "$w" >/dev/null; [[ ! -e "$w/member/target" && -f "$w/member/Cargo.toml" ]]; rm -rf "$w"'
 run "log helpers write the DOTFILES_LOG_FILE sink" - 'f=$(mktemp); DOTFILES_LOG_FILE=$f log_ok probe >/dev/null; grep -q "\[OK\] probe" "$f"; rm -f "$f"'
 run "prompt hook is added once and keeps PROMPT_COMMAND" - 'PROMPT_COMMAND=title; prompt_enable; prompt_enable; [[ $PROMPT_COMMAND == "build_ps1;title" ]]'
 run "build_ps1 sets a prompt" - 'build_ps1; [[ $PS1 == *"\\W"* ]]'

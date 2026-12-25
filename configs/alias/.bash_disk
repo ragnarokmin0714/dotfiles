@@ -656,7 +656,8 @@ clean_home_caches() {
         path="${plan_paths[$i]}"
         _chc_safe "$path" || { log_warn "Skipping unsafe path: ${path}"; continue; }
         if [[ "${plan_modes[$i]}" == cargo-clean ]]; then
-            cargo clean --manifest-path "$(dirname "$path")/Cargo.toml" >/dev/null 2>&1 \
+            # --target-dir: a workspace member's manifest alone would clean the workspace's
+            cargo clean --manifest-path "$(dirname "$path")/Cargo.toml" --target-dir "$path" >/dev/null 2>&1 \
                 && freed=$(( freed + plan_bytes[i] )) || log_warn "cargo clean failed: ${path}"
         elif rm -rf -- "$path"; then
             freed=$(( freed + plan_bytes[i] ))
