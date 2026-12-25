@@ -56,13 +56,14 @@ Roger asked for them on 2026-12-11. `scripts/risk_summary.py` writes the tables 
      - Add US index futures and VIX (`ES=F`, `NQ=F`, `^VIX`) and `TWD=X` from the Yahoo chart API. Write a small one-off script in your scratchpad: `query1.finance.yahoo.com/v8/finance/chart/<sym>?range=1d&interval=5m`, `meta.regularMarketPrice` vs `chartPreviousClose`.
      - After 08:30, add the TWSE trial-match prices for the holdings when MIS shows them; if it does not, skip them rather than wait.
      - Mention US market holidays and half days that leave Taiwan without a fresh US close.
-     - Add the overnight report's 美國恐慌 line (VIX against VIX3M: inverted or not, and the bold row of its table next to 任一天) and its 美國利率與信用 rows (10-year yield, high-yield and Baa spreads, the St. Louis Fed stress index) as background, not as a call on the open.
+     - Add the overnight report's 美國恐慌 line (VIX against VIX3M: inverted or not, and the bold row of its table next to 任一天) as background, not as a call on the open. Its 美國利率與信用 rows belong to 美股評估 (step 4).
    - **盤中**:
      - TAIEX and holdings from `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw|tse_0050.tw|…&json=1&delay=0`.
      - Turnover so far from `https://mis.twse.com.tw/stock/data/mis_ohlc_TSE.txt`, where `staticObj.tz` is in 元.
      - The TX day session uses the TAIFEX call above with `MarketType "0"`.
      - Add the US futures and TWD as above.
    - **盤後**: today's close and change. Then say which parts of today's report are already in and which wait for the 15:40 / 21:30 runs. After 15:00, add the TX night session.
+   - **美股** (盤前 and 盤後): run `python3 -I scripts/us_market.py` in `~/financer` (seconds; it reads the last finished US session) and take the path from its last line. `exit=3`: say which sources were missing. `exit=1`: no US closes; write 「資料未提供」 for the section and go on. In 盤中 New York is closed and nothing is new: do not run it; when `data/us/<today>.md` is there, quote its 先講結論 lines and nothing more.
 3. **Sanity checks.**
    - If the VIX close moved more than 40% from the previous day, open TAIFEX's intraday file (`https://www.taifex.com.tw/cht/7/getVixData?filesname=YYYYMMDD`, cp950) and say when the jump happened before trusting it.
    - Any figure that cannot be fetched is 「資料未提供」. Never fill it from memory.
@@ -80,6 +81,13 @@ Roger asked for them on 2026-12-11. `scripts/risk_summary.py` writes the tables 
    - Then the report's 參考指標 in one short table: 位置 (how far below the 250-day high, above or below 年線), 乖離 (the close against 月線 and 季線), 連漲連跌 (today's run, and its row of the next-day table next to 任一天), 市場寬度 (stocks up / down), 估值 (latest monthly P/E, its percentile and the rough estimate for today) and KD (K, D, state). For each, put the bold row for today's state next to the 任一天 row. They have no lights: present them as what followed that state in the past, never as a signal to buy or sell.
    - Then what changed since the previous trading day: lights that switched, foreign flows, 投信, 自營商, margin. Add the month-to-date row of the report's 誰在買 table (外資, 投信, 自營商, 其他) and, in the first briefing of a month, last month's row too. For the maintenance ratio, lower is worse; say which way it moved in those words.
    - Then the live context table, with each figure's source and time.
+   - **美股評估** (盤前 and 盤後; Roger asked for it in every briefing on 2026-12-25), from the file us_market.py wrote:
+     - Open with its 先講結論 lines, verbatim. Then its 現在在哪裡 and 台股是跟著美股走嗎 tables, verbatim. There are no lights here: never add one, and never count anything here among the 🔴 / 🟡.
+     - From 過去在同樣位置之後, only the bold rows next to 任一天, for the S&P 500 and SOX, in one short table. Then the 利率、信用、恐慌 rows and the three 廣度、融資、市值 rows with their 判定. Three of six checks give no overall verdict; do not make one up. Link the file.
+     - 為什麼: search once per US session, in the first briefing after it, for why the S&P 500 and the chip stocks moved; a later briefing on the same session reuses that answer and says so. At most two causes, one line each: the cause, its source links, when it came out in Taipei time, and the stretch of 盤中什麼時候動 it is held against. Out after the stretch → 不支持; before or during it → 「時間對得上」, which is never proof; no time to be found → 無法驗證. When nothing was found, 「原因不明」.
+     - Copy the 台股反應了沒 line. Before Taiwan opens, add the overnight report's 2330 reference price.
+     - When this news changes something an earlier briefing or `ref/scenarios.md` says (a bill signed, a guidance cut), say what changed in one line at the top of the section.
+     - A US stock among the undecided items of `ref/holdings.md` gets its last close and change (Yahoo) in one line, and nothing about whether to buy it.
    - Then what to watch next, including when forced selling from recent margin calls would land: a call leaves two business days to top up, and selling starts around the third trading day. Present that timing as approximate.
      - The call line is the account's 整戶擔保維持率 below 120% since 2026-11-24, a temporary 金管會 measure with no end date (130% before it). Before quoting it, run `python3 -I scripts/notes.py show topic`: while the 融資追繳線 note is not listed as 過期, quote it with its 擷取日 and do not search. When it is 過期 (7 days), search once for whether 130% has been restored, then file the answer: write `data/notes-inbox/risk.json` as `[{"code": "topic", "kind": "政策", "item": "融資追繳線", "text": …, "source": …, "url": …, "seen": "<today>"}]` and run `python3 -I scripts/notes.py add data/notes-inbox/risk.json`. If other news you read says the line changed, search at once, whatever the note's date. Name the line in force.
      - Give how far ④ is from its 🔴 line (150%; once below it, from 140%) in these words: 「融資買進的那籃股票再跌約 X%，大約等於加權指數跌 Y%（約 Z 點）」. X = 1 − line ÷ today's ratio, assuming the margin amount stays the same. The basket is every listed stock bought on margin, weighted by its margin market value, and is far less TSMC-heavy than the index (2026-12-08: 2330 is 8.4% of it, against about 57% of 0050). Y = X ÷ 1.1 to X ÷ 1.2, because the ratio has moved about 1.1–1.2× the TAIEX (0.5–1.7× on big days); Z is the matching TAIEX range from today's close. Mark all three as 自算 and rough.
@@ -98,9 +106,10 @@ Roger asked for them on 2026-12-11. `scripts/risk_summary.py` writes the tables 
      - When the briefing has a 為什麼漲跌 section with a result, open with one plain line on it: what the numbers support and what stays unexplained.
      - For each 🔔 in 先看這裡, give one plain line on what happened, from the report's 空單回補 section. Say that covering has told nothing about later moves. With no bell, one short line is enough.
      - Then the 參考指標. For each, say whether today's bold row differs from 任一天, or that it 「沒多說什麼」. Keep 再跌 ≥ 5% 的機率 (how bumpy the next month may be) apart from 20 日後平均 (direction). Say that an average is not a forecast.
+     - When the briefing has a 美股評估 section, two or three plain lines: how the broad market and the chip stocks stand, which of the two Taiwan has moved like, and whether the last month is Taiwan's own weakness. Say that moving alike does not prove the US caused it.
      - If a scenario was tracked, give one plain line on it: which signals point its way and which point against it.
      - Close with one sentence that names the situation (for example 「外資撤資型」, or 「散戶融資還沒退，恐慌已經有了」) and the one thing to watch. When that is the 150% line, use the basket-and-index wording above.
-     - Explain a term in a few words only where it first appears in the section. Keep the section short, about 10–15 lines.
+     - Explain a term in a few words only where it first appears in the section. Keep the section short, about 12–18 lines.
 5. **Save it** to `~/financer/data/risk/<YYYY-MM-DD>-<label>.md`, using today's Taipei date.
    - Put a line with the generation time under the title.
    - A rerun of the same label on the same day overwrites the file.
