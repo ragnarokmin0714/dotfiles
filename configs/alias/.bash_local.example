@@ -25,3 +25,4 @@ MONGO_DB_USER=myapp
 # --- Quick jumps for this host ---
 alias cdapp='cd /srv/myapp'
 alias cdlog='cd /var/log/myapp'
+alias appweb='serve_dir /srv/myapp/public'   # its pages in a browser (serve_dir)

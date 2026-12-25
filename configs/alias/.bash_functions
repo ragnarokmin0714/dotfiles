@@ -1187,10 +1187,9 @@ alias stop-dev='stop_dev'
 # @param $2          int     Port (default: 8765)
 # @example serve_dir ~/site
 # @example serve_dir ~/site 9000
-# @example finweb              # financer's dashboard and reports
 serve_dir() {
     local usage="usage: serve_dir <folder> [port]"
-    ui_help "$usage" "${!#}" && return 0  # the last one: finweb already gives the folder
+    ui_help "$usage" "${!#}" && return 0  # the last one: an alias may already give the folder
     [[ "${1:--}" != -* ]] || { log_err "$usage"; return 1; }
     local dir="$1" port="${2:-8765}" page user
     [[ -d "$dir" ]] || { log_err "No such folder: ${dir}"; return 1; }
@@ -1207,4 +1206,3 @@ serve_dir() {
     log_step "Ctrl+C stops it"
     python3 -I -m http.server "$port" --bind 127.0.0.1 -d "$dir"
 }
-alias finweb='serve_dir "$HOME/financer/data/dashboard"'
