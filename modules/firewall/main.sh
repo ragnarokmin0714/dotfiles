@@ -7,14 +7,27 @@
 # re-running converges instead of piling up rules. ufw on debian, firewalld on rhel --
 # where a service opens ports too: the public zone starts with cockpit (9090) allowed.
 # Only dhcpv6-client is left (UDP; the host's own address may depend on it).
-# Refuses a list without 22, and asks before resetting the rules.
+# Refuses a list without the ports SSH comes in on, and asks before resetting the rules.
 source "$(dirname "${BASH_SOURCE[0]}")/../../lib/core.sh"
 df_module_start
 df_need_root
 
 # [*]: a config.local.sh from before 2026-12-23 may still hold an array
 read -ra ports <<< "${FIREWALL_ALLOW_PORTS[*]}"
-[[ " ${ports[*]} " == *" 22 "* ]] || die "Port 22 (SSH) is not in FIREWALL_ALLOW_PORTS -- refusing to lock you out"
+# SSH comes in on the ports sshd is set to (22 when they cannot be read: only root can),
+# and on the one this session used. A --root sandbox is not this host: 22 only.
+ssh_ports=()
+if [[ -z "$DF_ROOT" ]] && command -v sshd >/dev/null; then
+    sshd_cfg=$(sshd -T 2>/dev/null) || sshd_cfg=""
+    read -ra ssh_ports <<< "$(awk '$1 == "port" {print $2}' <<< "$sshd_cfg" | sort -u | paste -sd ' ')"
+    (( ${#ssh_ports[@]} )) || log_warn "Could not read the ports sshd listens on (root can) -- checking for 22"
+fi
+(( ${#ssh_ports[@]} )) || ssh_ports=(22)
+[[ -z "$DF_ROOT" && -n "${SSH_CONNECTION:-}" ]] && ssh_ports+=("${SSH_CONNECTION##* }")
+for port in "${ssh_ports[@]}"; do
+    [[ " ${ports[*]} " == *" $port "* ]] \
+        || die "Port ${port} (SSH) is not in FIREWALL_ALLOW_PORTS -- refusing to lock you out"
+done
 log_info "Allowed inbound TCP after this: ${ports[*]}"
 if ! df_is_dry; then
     confirm "Replace the current firewall rules?" || { log_info "Cancelled"; exit 0; }

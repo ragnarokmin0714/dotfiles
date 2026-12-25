@@ -25,6 +25,8 @@
 # Standalone: drives install.sh as a user would; sources neither lib/ nor configs/alias.
 # =============================================================================
 set -uo pipefail
+# The SSH session the suite runs in must not decide which firewall lists pass
+unset SSH_CONNECTION
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -340,6 +342,20 @@ plan() { OS_FAMILY=debian OS_ID=ubuntu OS_VERSION=24.04 bash "$ROOT/install.sh" 
 # Without port 22 the rules cut off the SSH session that applies them
 if out=$(FIREWALL_ALLOW_PORTS="80 443" plan firewall); then bad "a firewall without SSH is refused"; else ok "a firewall without SSH is refused"; fi
 check "...before any rule is touched" test "$(grep -c '\[dry-run\]' <<< "$out")" = 0
+# A host whose sshd listens on 2222: 22 in the list does not keep that door open
+mkdir -p "$TMP/sshd" && printf '#!/bin/sh\n[ "$1" = -T ] && echo "port 2222"\n' > "$TMP/sshd/sshd" && chmod +x "$TMP/sshd/sshd"
+if PATH="$TMP/sshd:$PATH" FIREWALL_ALLOW_PORTS="22 80 443" plan firewall >/dev/null; then
+    bad "a firewall without the port sshd listens on is refused"
+else
+    ok "a firewall without the port sshd listens on is refused"
+fi
+check "...and one with it goes ahead" grep -q 'ufw allow 2222/tcp' \
+    <<< "$(PATH="$TMP/sshd:$PATH" FIREWALL_ALLOW_PORTS="2222 80" plan firewall)"
+if SSH_CONNECTION="192.0.2.9 51000 192.0.2.2 2200" FIREWALL_ALLOW_PORTS="22 80 443" plan firewall >/dev/null; then
+    bad "...nor without the port this SSH session came in on"
+else
+    ok "...nor without the port this SSH session came in on"
+fi
 # These two are spliced into SQL
 if DB_PASSWORD="a'b" plan postgres >/dev/null; then bad "a quote in DB_PASSWORD is refused"; else ok "a quote in DB_PASSWORD is refused"; fi
 if DB_NAME='a"b' plan postgres >/dev/null; then bad "a quote in DB_NAME is refused"; else ok "a quote in DB_NAME is refused"; fi
