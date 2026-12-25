@@ -261,6 +261,24 @@ else
 fi
 check "...installed 0644" test "$(mode "$GS/etc/logrotate.d/dotfiles")" = 644
 if bash "$ROOT/install.sh" --root "$TMP/x" nosuchmodule >/dev/null 2>&1; then bad "an unknown module is refused"; else ok "an unknown module is refused"; fi
+# A write cut short (disk full, a killed run) must leave the old file whole: half a
+# library breaks every new shell. The file-size limit lets the backup (the old file)
+# through and stops the new one, 300K bigger.
+C="$TMP/cut-repo" CS="$TMP/cut-host"
+mkdir -p "$C" && (cd "$ROOT" && tar --exclude=.git -cf - .) | (cd "$C" && tar -xf -)
+seed "$CS"
+bash "$C/install.sh" --root "$CS" -y shell >/dev/null 2>&1
+lib="$CS/etc/profile.d/.alias/.bash_functions"
+before=$(md5sum < "$lib")
+lim=$(( $(stat -c %s "$C/configs/alias/.bash_functions") / 1024 + 100 ))
+for _ in $(seq 3000); do printf '# %0100d\n' 0; done >> "$C/configs/alias/.bash_functions"
+if ( trap '' XFSZ; ulimit -f "$lim"; DOTFILES_LOG_FILE="$(mktemp)" bash "$C/install.sh" --root "$CS" -y shell ) >/dev/null 2>&1; then
+    bad "a cut-short write fails the deploy"
+else
+    ok "a cut-short write fails the deploy"
+fi
+check "...and leaves the old file whole" test "$(md5sum < "$lib")" = "$before"
+check "...with no temp file left beside it" test -z "$(find "$(dirname "$lib")" -maxdepth 1 -name '.dotfiles.*')"
 
 # --- 5. Every module's plan, both families ---------------------------------------------------
 echo ""

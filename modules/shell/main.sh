@@ -51,7 +51,8 @@ remove_legacy_loader() {
         log_info "[dry-run] remove the legacy alias loader from ${SYS_BASHRC}"
     else
         df_backup "$target"
-        cat "$new" > "$target"
+        [[ -L "$target" ]] && target=$(readlink -f "$target")
+        df_put "$new" "$target"
         log_ok "removed    legacy alias loader from ${SYS_BASHRC}"
     fi
     rm -f "$new"

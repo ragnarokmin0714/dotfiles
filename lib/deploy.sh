@@ -8,6 +8,8 @@
 #     - DF_ROOT sandbox: paths are written under DF_ROOT (tests point it at a temp dir);
 #     - DF_DRY_RUN: the change is printed, nothing is written;
 #     - idempotent: an identical file with the right mode is reported "unchanged";
+#     - all or nothing: a file is replaced in one rename (df_put), so a write cut
+#       short leaves the old one whole;
 #     - a replaced or removed file is copied to DF_BACKUP_DIR first (one dir per run,
 #       mirroring the absolute path);
 #     - validators run on the SOURCE, before anything lands -- a broken sudoers or
@@ -66,6 +68,40 @@ _df_chown() {
     chown "${2:-root:root}" "$1"
 }
 
+# @name df_put
+# @description Replace a real path (already DF_ROOT-prefixed) with SRC's bytes in one
+#              step: written to a temp file beside it, then renamed over it, so a write
+#              cut short (disk full, a killed run) leaves the old file whole, never part
+#              of the new one. The temp name starts with "." and ends in "~", which
+#              sudo's includedir, cron, logrotate and the library's globs all skip.
+# @param $1 string  Source file
+# @param $2 string  Real target path (a symlink there is replaced, as install does)
+# @param $3 string  Mode (default: the old file's, else 0644)
+# @param $4 string  Owner, as root only (default: the old file's, else root:root)
+# @example df_put "$new" "$target"
+df_put() {
+    local src="$1" target="$2" mode="${3:-}" owner="${4:-}" tmp
+    mkdir -p "$(dirname "$target")"
+    tmp=$(mktemp --suffix='~' "$(dirname "$target")/.dotfiles.XXXXXX")
+    if ! cat "$src" > "$tmp"; then
+        rm -f "$tmp"
+        die "Could not write ${target#"$DF_ROOT"} (disk full?) -- the old file is left as it was"
+    fi
+    if [[ -n "$mode" ]]; then
+        chmod "$mode" "$tmp"
+    elif [[ -e "$target" ]]; then
+        chmod --reference="$target" "$tmp"
+    else
+        chmod 0644 "$tmp"
+    fi
+    if [[ -n "$owner" || ! -e "$target" ]]; then
+        _df_chown "$tmp" "$owner"
+    elif (( EUID == 0 )); then
+        chown --reference="$target" "$tmp"
+    fi
+    mv -f "$tmp" "$target"
+}
+
 # @name df_install
 # @description Install one file at a system path with a mode (and owner, when root).
 # @param -m  string  Mode (default 0644)
@@ -104,8 +140,7 @@ df_install() {
         return 0
     fi
     df_backup "$target"
-    install -D -m "$mode" "$src" "$target"
-    _df_chown "$target" "$owner"
+    df_put "$src" "$target" "$mode" "${owner:-root:root}"
     log_ok "installed  ${dst} (${mode})"
 }
 
@@ -204,10 +239,7 @@ _df_manifest_sync() {
     local tmp
     tmp=$(mktemp)
     printf '%s\n' "$@" | sort > "$tmp"
-    if ! df_same "$tmp" "$mf"; then
-        install -D -m 0644 "$tmp" "$mf"
-        _df_chown "$mf" "$owner"
-    fi
+    df_same "$tmp" "$mf" || df_put "$tmp" "$mf" 0644 "${owner:-root:root}"
     rm -f "$tmp"
 }
 
@@ -270,12 +302,9 @@ df_block() {
         return 0
     fi
     df_backup "$target"
-    mkdir -p "$(dirname "$target")"
-    if [[ -f "$target" ]]; then
-        cat "$new" > "$target"     # in place: the file keeps its owner and mode
-    else
-        install -m 0644 "$new" "$target"
-    fi
+    # A link is written through, as before: the file it points at keeps its owner and mode
+    [[ -L "$target" ]] && target=$(readlink -f "$target")
+    df_put "$new" "$target"
     rm -f "$new"
     log_ok "updated    ${file} (dotfiles:${name})"
 }
