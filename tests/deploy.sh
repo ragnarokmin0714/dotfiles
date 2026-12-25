@@ -283,11 +283,23 @@ check "...with no temp file left beside it" test -z "$(find "$(dirname "$lib")" 
 # worktree goes live with no merge, so each is said before the run is confirmed
 if type -P git >/dev/null; then
     Q="$TMP/checkout" QW="$TMP/checkout-wt"
-    qgit() { git -C "$Q" -c user.name=t -c user.email=t@example.com "$@"; }
+    # safe.directory: as root, tar hands $Q the owner of the source folder (CI: the runner)
+    qgit() { git -C "$Q" -c safe.directory="$Q" -c user.name=t -c user.email=t@example.com "$@"; }
     mkdir -p "$Q" && (cd "$ROOT" && tar --exclude=.git -cf - .) | (cd "$Q" && tar -xf -)
-    qgit init -q && qgit symbolic-ref HEAD refs/heads/main && qgit add -A && qgit commit -q -m base
+    if ! { qgit init -q && qgit symbolic-ref HEAD refs/heads/main && qgit add -A && qgit commit -q -m base; } >/dev/null 2>&1; then
+        bad "a git checkout to deploy from can be made"
+    fi
+    # As root, the checkout is made someone else's, as when sudo deploys a user's clone.
+    # Every file touched since the commit: a git status allowed to would rewrite the
+    # index, as root, and the user could no longer commit.
+    if (( EUID == 0 )); then
+        chown -R nobody "$Q" && find "$Q" -path "$Q/.git" -prune -o -type f -exec touch -d @1000000000 {} +
+    fi
     warns() { bash "$1/install.sh" -n shell 2>&1 | grep -cE 'checkout is on|uncommitted changes|linked worktree'; }
     check "main, committed: no warning" test "$(warns "$Q")" = 0
+    if (( EUID == 0 )); then
+        check "...and root, reading someone else's checkout, leaves its index theirs" test "$(stat -c %U "$Q/.git/index")" = nobody
+    fi
     qgit checkout -q -b feature && echo "# edit" >> "$Q/configs/alias/.bash_env"
     check "a branch and an uncommitted edit are both said" test "$(warns "$Q")" = 2
     qgit worktree add -q "$QW" main
