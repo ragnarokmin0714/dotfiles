@@ -109,6 +109,19 @@ log_head "Plan: ${selected[*]}"
 (( DF_DRY_RUN )) && log_info "Dry run -- nothing will change"
 [[ -n "$DF_ROOT" ]] && log_info "Sandbox: ${DF_ROOT}"
 log_info "Log: ${DOTFILES_LOG_FILE}"
+# What goes live is this checkout as it stands, and the shell module points DOTFILES_ROOT
+# at it. Root reads a repo it does not own (safe.directory) and must not rewrite its
+# index (--no-optional-locks).
+if [[ -z "$DF_ROOT" ]] && type -P git >/dev/null \
+    && branch=$(git -c safe.directory="$DOTFILES_ROOT" -C "$DOTFILES_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null); then
+    [[ "$branch" == "$GIT_MAIN_BRANCH" ]] \
+        || log_warn "This checkout is on '${branch}', not ${GIT_MAIN_BRANCH} -- what is not merged goes live too"
+    [[ -z "$(git --no-optional-locks -c safe.directory="$DOTFILES_ROOT" -C "$DOTFILES_ROOT" \
+        status --porcelain -- configs lib modules install.sh config.sh 2>/dev/null)" ]] \
+        || log_warn "This checkout has uncommitted changes -- they go live as they are"
+    [[ ! -f "$DOTFILES_ROOT/.git" ]] \
+        || log_warn "This is a linked worktree -- new shells will take DOTFILES_ROOT=${DOTFILES_ROOT}"
+fi
 if (( ! DF_DRY_RUN )) && [[ -z "$DF_ROOT" ]]; then
     confirm "Run ${#selected[@]} module(s) on $(hostname)?" || { log_info "Cancelled"; exit 0; }
 fi

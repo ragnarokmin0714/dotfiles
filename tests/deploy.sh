@@ -279,6 +279,23 @@ else
 fi
 check "...and leaves the old file whole" test "$(md5sum < "$lib")" = "$before"
 check "...with no temp file left beside it" test -z "$(find "$(dirname "$lib")" -maxdepth 1 -name '.dotfiles.*')"
+# A deploy ships the checkout as it stands: a branch, an uncommitted edit or a linked
+# worktree goes live with no merge, so each is said before the run is confirmed
+if type -P git >/dev/null; then
+    Q="$TMP/checkout" QW="$TMP/checkout-wt"
+    qgit() { git -C "$Q" -c user.name=t -c user.email=t@example.com "$@"; }
+    mkdir -p "$Q" && (cd "$ROOT" && tar --exclude=.git -cf - .) | (cd "$Q" && tar -xf -)
+    qgit init -q && qgit symbolic-ref HEAD refs/heads/main && qgit add -A && qgit commit -q -m base
+    warns() { bash "$1/install.sh" -n shell 2>&1 | grep -cE 'checkout is on|uncommitted changes|linked worktree'; }
+    check "main, committed: no warning" test "$(warns "$Q")" = 0
+    qgit checkout -q -b feature && echo "# edit" >> "$Q/configs/alias/.bash_env"
+    check "a branch and an uncommitted edit are both said" test "$(warns "$Q")" = 2
+    qgit worktree add -q "$QW" main
+    check "...and so is a linked worktree" grep -q "linked worktree -- new shells will take DOTFILES_ROOT=$QW" \
+        <<< "$(bash "$QW/install.sh" -n shell 2>&1)"
+else
+    skip "deploying a branch or a dirty checkout: no git"
+fi
 
 # --- 5. Every module's plan, both families ---------------------------------------------------
 echo ""
