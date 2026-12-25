@@ -361,6 +361,19 @@ if DB_PASSWORD="a'b" plan postgres >/dev/null; then bad "a quote in DB_PASSWORD 
 if DB_NAME='a"b' plan postgres >/dev/null; then bad "a quote in DB_NAME is refused"; else ok "a quote in DB_NAME is refused"; fi
 check "an empty DB_PASSWORD: the plan says a real run would stop" \
     grep -q 'DB_PASSWORD.*a real run would stop here' <<< "$(DB_PASSWORD="" plan postgres)"
+# Stock Debian: ifupdown, no netplan, no resolved. Shown by a PATH that holds every
+# command of ours but those two.
+nonet="$TMP/no-netplan"; mkdir -p "$nonet"
+IFS=: read -ra path_dirs <<< "$PATH"
+for d in "${path_dirs[@]}"; do
+    for f in "$d"/*; do [[ -x "$f" && ! -e "$nonet/${f##*/}" ]] && ln -s "$f" "$nonet/${f##*/}"; done
+done
+rm -f "$nonet/netplan" "$nonet/resolvectl"
+out=$(PATH="$nonet" OS_FAMILY=debian OS_ID=debian OS_VERSION=12 bash "$ROOT/install.sh" -n network 2>&1)
+check "debian without netplan: a static address is refused, not written to no effect" \
+    grep -q 'STATIC_IP needs netplan.*a real run would stop here' <<< "$out"
+check "...and DNS servers without systemd-resolved too" \
+    grep -q 'DNS_SERVERS needs systemd-resolved.*a real run would stop here' <<< "$out"
 
 # Real runs need root: we are it (CI), or fakeroot makes the module think so. Whatever
 # they would change is a stand-in on PATH that logs its call to $STAND/calls.
