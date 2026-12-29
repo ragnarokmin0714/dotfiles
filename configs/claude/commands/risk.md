@@ -69,7 +69,7 @@ Roger asked for them on 2026-12-11. `scripts/risk_summary.py` writes the tables 
    - Any figure that cannot be fetched is 「資料未提供」. Never fill it from memory.
 4. **Write the briefing.**
    - Lead with the report's 「先看這裡」 box (🔔 / 🔕 reminders on short covering, and the names of the lights that are on), copied verbatim: Roger is not at ease with figures and reads this first (2026-12-23). A bell is not a danger light; never add it to the 🔴 / 🟡 count. Reports written before that date have no box: skip it.
-   - Then the lights table and 組合判讀, copied verbatim from the report.
+   - Then the lights table, the 「白話看 ② 和 ⑧」 lines under it and 組合判讀, copied verbatim from the report. Reports written before 2026-12-29 have no such lines: skip them.
    - **為什麼漲跌** (盤後 and `--date` only; Roger asked for it on 2026-12-23: numbers first, the press as a lead to test). Run `python3 -I scripts/why.py --date <資料日 YYYYMMDD>` in `~/financer`.
      - It prints one line 「不到 2%，不查原因」 on a quiet day: copy that line, search no news, and skip the rest of this item. `exit=1`: that day's quotes are not out yet; say so. `exit=3`: say which sources were missing.
      - Copy its 結果 table and its 「算不算異常」 line verbatim, and link `data/why/<資料日>.md`.
