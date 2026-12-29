@@ -110,14 +110,17 @@ log_head "Plan: ${selected[*]}"
 [[ -n "$DF_ROOT" ]] && log_info "Sandbox: ${DF_ROOT}"
 log_info "Log: ${DOTFILES_LOG_FILE}"
 # What goes live is this checkout as it stands, and the shell module points DOTFILES_ROOT
-# at it. Root reads a repo it does not own (safe.directory) and must not rewrite its
-# index (--no-optional-locks).
-if [[ -z "$DF_ROOT" ]] && type -P git >/dev/null \
-    && branch=$(git -c safe.directory="$DOTFILES_ROOT" -C "$DOTFILES_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null); then
+# at it. Root reads a repo it does not own and must not rewrite its index
+# (--no-optional-locks). git is told to trust it twice: 2.25 on Ubuntu 20.04 takes no
+# safe.directory from -c, only the owner's uid, as sudo would have set it.
+checkout_git() {
+    SUDO_UID="$(stat -c %u "$DOTFILES_ROOT")" \
+        git --no-optional-locks -c safe.directory="$DOTFILES_ROOT" -C "$DOTFILES_ROOT" "$@" 2>/dev/null
+}
+if [[ -z "$DF_ROOT" ]] && type -P git >/dev/null && branch=$(checkout_git rev-parse --abbrev-ref HEAD); then
     [[ "$branch" == "$GIT_MAIN_BRANCH" ]] \
         || log_warn "This checkout is on '${branch}', not ${GIT_MAIN_BRANCH} -- what is not merged goes live too"
-    [[ -z "$(git --no-optional-locks -c safe.directory="$DOTFILES_ROOT" -C "$DOTFILES_ROOT" \
-        status --porcelain -- configs lib modules install.sh config.sh 2>/dev/null)" ]] \
+    [[ -z "$(checkout_git status --porcelain -- configs lib modules install.sh config.sh)" ]] \
         || log_warn "This checkout has uncommitted changes -- they go live as they are"
     [[ ! -f "$DOTFILES_ROOT/.git" ]] \
         || log_warn "This is a linked worktree -- new shells will take DOTFILES_ROOT=${DOTFILES_ROOT}"

@@ -283,8 +283,11 @@ check "...with no temp file left beside it" test -z "$(find "$(dirname "$lib")" 
 # worktree goes live with no merge, so each is said before the run is confirmed
 if type -P git >/dev/null; then
     Q="$TMP/checkout" QW="$TMP/checkout-wt"
-    # safe.directory: as root, tar hands $Q the owner of the source folder (CI: the runner)
-    qgit() { git -C "$Q" -c safe.directory="$Q" -c user.name=t -c user.email=t@example.com "$@"; }
+    # as root, tar hands $Q the owner of the source folder (CI: the runner), so git is told to
+    # trust it, both ways install.sh does
+    qgit() {
+        SUDO_UID="$(stat -c %u "$Q")" git -C "$Q" -c safe.directory="$Q" -c user.name=t -c user.email=t@example.com "$@"
+    }
     mkdir -p "$Q" && (cd "$ROOT" && tar --exclude=.git -cf - .) | (cd "$Q" && tar -xf -)
     if ! { qgit init -q && qgit symbolic-ref HEAD refs/heads/main && qgit add -A && qgit commit -q -m base; } >/dev/null 2>&1; then
         bad "a git checkout to deploy from can be made"
